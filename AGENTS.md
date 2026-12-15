@@ -18,6 +18,9 @@ The project is currently in its architectural design phase.
   explicitly requested.
 - Present trade-offs and alternatives when making recommendations.
 - Document accepted architectural decisions.
+- The user prefers to run project scripts themselves, including setup,
+  provisioning, builds, and tests. Provide the commands by default and
+  run them only when the user explicitly asks you to execute them.
 
 ## Engineering Principles
 

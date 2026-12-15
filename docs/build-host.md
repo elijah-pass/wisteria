@@ -128,8 +128,6 @@ before import. An end-to-end acceptance run needs an enabled WSL2 platform
 and access to the pinned archives. Implementation checks verified the
 archive digest and all three APT `InRelease` signatures using the keyring
 from that archive. Fixtures exercised fresh setup, reruns, and recovery.
-The Windows test host reported that WSL was unavailable, so the live WSL2
-acceptance run is pending.
 
 [wsl-kernel]: https://learn.microsoft.com/en-us/windows/wsl/compare-versions#full-linux-kernel
 [lfs-host]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter02/hostreqs.html

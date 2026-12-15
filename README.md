@@ -46,4 +46,9 @@ This structure is preliminary and may evolve as the project develops.
 
 ## Project Status
 
-Wisteria is currently in the research and architectural design phase.
+Wisteria is in early bootstrap development.
+The [first milestone](docs/first-milestone.md) pins LFS 13.1-systemd and
+outlines the proposed build for a WSL2 chroot.
+
+The [build host guide](docs/build-host.md) documents how to provision the
+pinned Debian WSL2 instance and verify setup on a rerun.

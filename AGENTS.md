@@ -21,6 +21,10 @@ The project is currently in its architectural design phase.
 - The user prefers to run project scripts themselves, including setup,
   provisioning, builds, and tests. Provide the commands by default and
   run them only when the user explicitly asks you to execute them.
+- The user prefers instructional inline comments, especially in project
+  scripts. Explain what each logical block does, why it is needed, and
+  how unfamiliar syntax or important command options work. Write the
+  comments so the user can follow the code at their own pace.
 
 ## Engineering Principles
 

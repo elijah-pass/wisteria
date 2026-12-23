@@ -152,12 +152,12 @@ wsl -d WisteriaBuild -u root --exec ls -lt /var/lib/wisteria/builds/build-001/lo
 5. Run the same command again. A ready build should validate the sources,
    target and completed recipe fingerprints without rebuilding packages.
 
-### Observed Chapter 5 validation
+### Observed Chapter 5–6 validation
 
-Binutils pass 1, GCC pass 1, Linux API headers, Glibc and the checkpoint
-lifecycle were verified in WisteriaBuild. The remaining 18 recipes and
-further interruption cases during checkpoint creation or restoration
-still require runtime validation.
+All 22 Chapter 5–6 recipes and the normal checkpoint lifecycle were
+verified in WisteriaBuild. Recovery from an interrupted package install
+also passed in a separate build. Further interruption cases during
+checkpoint creation or restoration still require runtime validation.
 
 - `build-001` completed the Binutils pass 1 recipe in 43 seconds with
   `MAKEFLAGS=-j12`. The active receipt's SHA-256 matched its private
@@ -214,6 +214,62 @@ still require runtime validation.
   documented optional `msgfmt` notice. All 94 source inputs were verified,
   the checkpoint and extracted tree were removed, and a rerun through
   Glibc skipped all four completed steps.
+- `build-001` completed Libstdc++ in 62 seconds with `MAKEFLAGS=-j4`,
+  finishing Chapter 5. G++ selected the target `libstdc++.so.6.0.36`, its
+  GCC 16.2.0 C++ headers were installed in the expected `tools` directory,
+  and all four specified libtool archive files were removed. A separate
+  `iostream` probe compiled and linked into an x86-64 ELF executable
+  needing `libstdc++.so.6` and `libc.so.6`, with the target dynamic
+  interpreter. The package log had zero fatal diagnostics and seven
+  nonfatal warning lines, including disabled symbol versioning because
+  GCC pass 1 has no shared libgcc_s. The checkpoint and source tree were
+  removed, all 94 source inputs verified, and a healthy rerun skipped
+  all five completed recipes.
+- `build-001` completed M4 in 22 seconds with `MAKEFLAGS=-j4`. The
+  installed `/usr/bin/m4` was an executable x86-64 ELF file containing
+  the GNU M4 1.4.21 version string, requesting the target loader and
+  `libc.so.6`. Its configure log identified the Debian build triplet,
+  the LFS host triplet, and the target `config.site`. The two expected
+  POSIX spawn directory-change cache entries persisted, and an
+  independent cross-compile/link probe verified both interfaces using
+  the target Glibc headers and library. The M4 package log had no
+  warnings or fatal diagnostics. Its checkpoint and extracted sources
+  were removed, all 94 source inputs verified, and the boundary rerun
+  skipped all six completed steps.
+- `build-001` completed Ncurses in 58 seconds with `MAKEFLAGS=-j4`.
+  The host-native `tic` reported Ncurses 6.6.20251230, and a separate
+  target `tic` binary and 2,899 regular terminal description files were
+  installed. The `libncurses.so` compatibility link resolved to
+  `libncursesw.so.6`, and a C probe using `cchar_t` and wide-character
+  functions compiled and linked through that alias against the intended
+  target libraries. The package log had seven nonfatal warnings and no
+  fatal diagnostics. Checkpoint and source cleanup, all 94 source
+  checksums and the healthy rerun through step seven passed.
+- `build-001` completed the remaining 15 Chapter 6 recipes, from Bash
+  through GCC pass 2, with `MAKEFLAGS=-j4`. Their recorded recipe times
+  totaled 1,246 seconds, including 67 seconds for Binutils pass 2 and
+  916 seconds for GCC pass 2. Each of the 22 package logs contains a
+  successful completion and source verification record. The log review
+  found nonfatal compiler warnings, optional dependency notices and
+  staged-install warnings, with no fatal build diagnostics.
+- The completed target passed a separate static inspection of 37
+  executables, covering all 17 Chapter 6 recipes, essential Coreutils
+  commands and the native compiler's helper programs. Each was an
+  executable x86-64 ELF file requesting `/lib64/ld-linux-x86-64.so.2`.
+  All recursively declared shared-library dependencies were found in
+  the target, including the C and C++ runtime libraries. The installed
+  Libstdc++ exported the `GLIBCXX_3.4` and `CXXABI_1.3` symbol versions.
+  The required filesystem and command symlinks, terminfo and File magic
+  database, and package-specific install and cleanup operations were
+  also verified.
+- The final receipt recorded `stage=ready`, all 22 completed recipes,
+  and no active step or checkpoint SHA-256. There was no checkpoint or
+  restore staging directory left, and the source directory contained
+  only the 94 pinned inputs and their checksum manifest. A full rerun
+  verified the source inputs and completed recipe fingerprints, repeated
+  the readiness checks, and reported `Section 2 already ready for Chapter 7`
+  without recompiling any recipes. Native execution and compiler probes
+  inside the target are the next boundary, when Chapter 7 enters chroot.
 
 The [study guide](study-guide.md) provides a reading path through the
 package instructions and the orchestration and recovery scripts.

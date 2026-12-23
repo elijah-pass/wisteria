@@ -13,10 +13,11 @@ implementation sessions.
 
 **Current checkpoint:** Section 1 is implemented and its fresh-build,
 rerun, cache-reuse, and interruption-recovery checks have passed.
-Section 2 is implemented with 22 recipes and rolling checkpoint recovery.
-Binutils pass 1, GCC pass 1, the Linux API headers and Glibc have been
-validated, including healthy reruns and recovery from a partial Binutils
-installation. The remaining recipes await runtime validation.
+Section 2 is complete in `build-001`. All 22 Chapter 5–6 recipes passed
+their build and readiness checks, including healthy reruns and recovery
+from a partial Binutils installation in `build-003`. The temporary target
+is ready to enter the Chapter 7 chroot, where we can execute its tools
+and native compiler.
 Sections 3–5 contain advance reading for the planned work and will gain
 code walkthroughs as their implementations arrive.
 
@@ -230,9 +231,9 @@ Try explaining these questions in your own words:
 
 ## Section 2 — Building the cross-toolchain and temporary tools (Chapters 5–6)
 
-**Status:** Implemented. Binutils pass 1, GCC pass 1, Linux API headers,
-Glibc and interrupted-install recovery are verified. The remaining 18
-recipes await runtime validation.
+**Status:** Implemented and validated through the Chapter 6 boundary.
+All 22 recipes, final target readiness, a healthy rerun and recovery
+from a partial package installation have passed.
 
 Section 1 supplies the prepared target and clean `lfs` environment. This
 section creates the first toolchain that can build programs against the
@@ -345,8 +346,47 @@ still supplied by WSL2. `build-001` then built Glibc 2.44 and passed every
 toolchain sanity check from Section 5.5. The independent linked-program
 probe confirmed the cross-compiler selected the target's C library,
 headers, startup objects, and dynamic loader. Review the Glibc package
-log's final sanity-check block to see the actual search paths. Four
-steps are now complete, with Libstdc++ as the next recipe.
+log's final sanity-check block to see the actual search paths. Finally,
+Libstdc++ supplied the C++ standard library and headers. An independent
+`iostream` probe linked with the target Libstdc++ and Glibc and requested
+the target dynamic loader. All five Chapter 5 steps are complete, so the
+cross-toolchain is ready to build the temporary tools in Chapter 6.
+
+M4 was the first target utility installed in Chapter 6. Its executable
+requests the target Glibc dynamic loader and library. The recipe also
+creates persistent `config.site` answers for Glibc's POSIX spawn
+directory-change functions. The configure log shows the explicitly
+selected LFS host triplet and one of the cached answers, and a separate
+probe confirmed both functions were available through the target Glibc.
+Ncurses then demonstrated why some cross-compiled packages also need a
+host-native program during the build. Its native `tic` generates terminal
+descriptions, and the target gets its own `tic` and Ncurses libraries. A
+wide-character C probe verified that `curses.h` and `libncurses.so`
+resolve to the target wide-character interface and library.
+
+The remaining Chapter 6 packages install the shell, filesystem and text
+utilities, compression tools and build tools needed inside the chroot.
+Review the Coreutils recipe's relocation of `chroot` and the Bash
+recipe's `sh` symlink. File uses a host-native `file` executable during
+its own build to generate the target's magic database, another example
+of a build-time dependency on a tool that runs on the host.
+
+Binutils pass 2 installs the target's assembler and linker. GCC pass 2
+installs the target's own C and C++ compilers, compiler helpers and
+runtime libraries. The pass 2 GCC build took roughly 15 minutes with
+four make jobs. By the end of Chapter 6, all 22 recipes had completed.
+The final verification used the Debian host's `readelf` to inspect 37
+target executables and recursively check their shared-library
+dependencies against the target filesystem. Observe the distinction
+between the compiler installed under `$LFS/tools` in Chapter 5 and the
+native compiler installed under `$LFS/usr/bin` in Chapter 6. The latter
+will be available as `/usr/bin/gcc` when the chroot becomes our build
+environment in Chapter 7.
+
+The final receipt has `stage=ready` and no active checkpoint. A healthy
+rerun validated all the committed recipes and their inputs without
+building again. Native execution inside the target begins in Chapter 7.
+
 Use the [toolchain build guide's](build-toolchain.md) inspection commands
 to find these files under `/var/lib/wisteria/builds/<build-name>/logs/section2/`
 and read `section2.state`.

@@ -73,7 +73,18 @@ check_directory "$workspace" 755:0:0
 # {workspace_lock} asks Bash to allocate an available file descriptor, and
 # flock locks the opened workspace directory until the descriptor is closed.
 if (( $# > 0 )); then
-    exec {workspace_lock}<"$workspace" || fail 'Could not open the build workspace for locking.'
+    # A build runner may already hold this lock across a complete checkpoint,
+    # recipe and receipt transaction. Reuse its inherited descriptor only when
+    # it refers to the actual workspace directory. flock on the same open file
+    # description succeeds without acquiring a second, deadlocking lock.
+    if [[ -n ${WISTERIA_WORKSPACE_LOCK_FD:-} ]]; then
+        workspace_lock=$WISTERIA_WORKSPACE_LOCK_FD
+        [[ $workspace_lock =~ ^[0-9]+$ &&
+            $(readlink -e -- "/proc/$$/fd/$workspace_lock") == "$workspace" ]] ||
+            fail 'The inherited workspace lock descriptor is invalid.'
+    else
+        exec {workspace_lock}<"$workspace" || fail 'Could not open the build workspace for locking.'
+    fi
     flock -x "$workspace_lock" || fail 'Could not acquire the build workspace lock.'
 fi
 for directory in "$workspace/builds" "$build_dir" "$lfs_root"; do
@@ -213,12 +224,13 @@ launcher=(
     /bin/bash --noprofile --norc -c "$shell_program" wisteria-lfs "$lfs_root" "$uid" "$jobs" "$@"
 )
 
-# Keep the workspace lock in the waiting root shell for a build command,
-# closing its descriptor only in the child so it cannot outlive the command.
-# "${launcher[@]}" preserves the array's individual arguments. During
-# verification the parent preparation process already holds the lock.
+# Keep the workspace lock open during a build command. Descendant processes
+# can retain the descriptor if the outer shell is interrupted, so a recovery
+# run cannot restore a target while those processes still write to it.
+# "${launcher[@]}" preserves the array's individual arguments. During the
+# verification-only path the parent preparation process already holds a lock.
 if (( $# > 0 )); then
-    "${launcher[@]}" {workspace_lock}<&-
+    "${launcher[@]}"
 else
     exec "${launcher[@]}"
 fi

@@ -1,4 +1,4 @@
-# Shared Windows-side identity and WSL helpers. Both launchers dot-source
+# Shared Windows-side identity and WSL helpers. The launchers dot-source
 # this file so they agree on the pinned build host and its setup receipt.
 $distribution = 'WisteriaBuild'
 $snapshot = '20261123T000000Z'
@@ -93,5 +93,68 @@ function Assert-WslRegistration {
         $registeredDirectory.TrimEnd('\', '/') -ne $InstallDirectory -or
         ($Receipt -and $Receipt.RegistrationId -and $Receipt.RegistrationId -ne $Registration.Id)) {
         throw "The registered $distribution does not match the recorded WSL2 identity and install path."
+    }
+}
+
+function Invoke-WisteriaBuildStage {
+    param(
+        [string]$StateDirectory,
+        [string]$ScriptName,
+        [string[]]$StageArguments
+    )
+
+    if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+        throw 'This build host profile requires 64-bit PowerShell on x64 Windows.'
+    }
+    if (-not (Test-Path -LiteralPath $wsl -PathType Leaf)) {
+        throw 'WSL2 is required. Enable WSL and run bootstrap\setup-wsl.ps1 first.'
+    }
+
+    # Resolve the same Windows state directory as host setup. The receipt
+    # identifies the specific WSL registration, its disk, and pinned inputs.
+    if ($StateDirectory -notmatch '^[A-Za-z]:[\\/]') {
+        throw 'StateDirectory must be an absolute path on a local Windows drive.'
+    }
+    $StateDirectory = [IO.Path]::GetFullPath($StateDirectory).TrimEnd('\', '/')
+    if ($StateDirectory.Length -le 3) { throw 'Choose a setup directory below the drive root.' }
+    $installDirectory = Join-Path $StateDirectory 'distribution'
+    $receiptPath = Join-Path $StateDirectory 'instance.json'
+
+    # Share the setup launcher's named mutex. WaitOne(0) acquires the mutex
+    # immediately or reports that setup or another build command is running.
+    $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $setupLock = [Threading.Mutex]::new($false, "Global\WisteriaBuild-$userSid")
+    $lockHeld = $false
+    try {
+        try { $lockHeld = $setupLock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $lockHeld = $true }
+        if (-not $lockHeld) { throw 'Another Wisteria host setup or build command is running for this Windows user.' }
+
+        # Reject junctions/symlinks in the receipt paths and verify the saved
+        # registration before starting any privileged guest operations.
+        Assert-PlainPath $receiptPath
+        Assert-PlainPath (Join-Path $installDirectory 'ext4.vhdx')
+        $receipt = Read-WslReceipt -ReceiptPath $receiptPath -InstallDirectory $installDirectory
+        if (-not $receipt -or -not $receipt.RegistrationId) {
+            throw 'Complete Wisteria build-host setup with bootstrap\setup-wsl.ps1 first.'
+        }
+        $registration = Get-WslRegistration
+        if (-not $registration) { throw "The recorded $distribution instance is missing from WSL." }
+        Assert-WslRegistration -Registration $registration -Receipt $receipt -InstallDirectory $installDirectory
+
+        # Always select the managed guest and root explicitly. --exec bypasses
+        # the default shell. wslpath converts the checkout path for Linux,
+        # including Windows paths containing spaces.
+        $guest = @('--distribution', $distribution, '--user', 'root', '--cd', '/', '--exec')
+        $scriptPath = Join-Path $PSScriptRoot $ScriptName
+        $linuxScriptPath = Invoke-Wsl -Arguments ($guest + @('/usr/bin/wslpath', '-a', '-u', $scriptPath))
+
+        # Remove environment variables that could load noninteractive shell
+        # startup scripts. Pass build arguments individually, never as shell code.
+        Invoke-Wsl -Arguments ($guest + @('/usr/bin/env', '-u', 'BASH_ENV', '-u', 'ENV',
+            '/bin/bash', '--noprofile', '--norc', $linuxScriptPath.Trim()) + $StageArguments)
+    } finally {
+        # Release the mutex and .NET handle even when the guest command fails.
+        if ($lockHeld) { $setupLock.ReleaseMutex() }
+        $setupLock.Dispose()
     }
 }

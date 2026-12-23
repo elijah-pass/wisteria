@@ -51,6 +51,35 @@ to Bash, and reports the result. The Bash scripts perform the Linux build
 operations inside the guest and select the privileges appropriate to each
 step.
 
+### Package build steps
+
+Use one annotated Bash recipe for each numbered package build operation
+in the LFS book. Keep the release-specific recipes in
+`profiles/lfs-13.1-systemd/`, grouped by chapter, and keep the Windows
+launcher and shared build orchestration in `bootstrap/`. The build order
+will be explicit and follow the book. Give repeated builds such as
+Binutils pass 1, Binutils pass 2, and the separate GCC operations their
+own recipe identities, progress records, and logs. This makes the actual
+build sequence easy to follow alongside the book and the study guide.
+
+### Package recovery
+
+Keep one rolling filesystem checkpoint for the active package build.
+Before running a recipe, save the complete target rootfs, including its
+source copies, in a private checkpoint archive beside the target. Publish
+a receipt identifying the active recipe and the checkpoint fingerprint
+before allowing the recipe to write into the target. Keep the checkpoint
+until the recipe, its required checks, and its source cleanup succeed and
+the completed-step receipt is published.
+
+After an interrupted or failed recipe, a rerun restores the checkpoint
+into a clean filesystem at the same absolute `$LFS` path, preserving
+filesystem metadata. It retries that recipe from a fresh extraction.
+Logs and progress receipts live outside the target and survive recovery.
+Use ordinary Linux filesystem and archive tooling on the guest's ext4
+filesystem. The single rolling archive trades copying time and storage
+for recovery at individual package boundaries.
+
 ### Source baseline
 
 For the first milestone, use the sources, patches, and checksums published
@@ -130,7 +159,8 @@ libraries. Install the Linux API headers, then build Glibc and temporary
 tools such as Bash and Coreutils in the book's order. The second Binutils
 and GCC passes give the target its own toolchain to use in the chroot.
 Keep the book's sanity checks at the points where it calls for them.
-[LFS toolchain notes][toolchain]
+The [toolchain build guide](build-toolchain.md) documents the Section 2
+implementation and its acceptance checks. [LFS toolchain notes][toolchain]
 
 ### 3. Enter the target and finish bootstrapping (chapter 7)
 

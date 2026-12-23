@@ -13,8 +13,12 @@ implementation sessions.
 
 **Current checkpoint:** Section 1 is implemented and its fresh-build,
 rerun, cache-reuse, and interruption-recovery checks have passed.
-Section 2 is next. Sections 2–5 contain advance reading for the planned
-work and will gain code walkthroughs as their implementations arrive.
+Section 2 is implemented with 22 recipes and rolling checkpoint recovery.
+Binutils pass 1, GCC pass 1 and the Linux API headers have been validated,
+including healthy reruns and recovery from a partial Binutils
+installation. The remaining recipes await runtime validation.
+Sections 3–5 contain advance reading for the planned work and will gain
+code walkthroughs as their implementations arrive.
 
 ## Getting oriented
 
@@ -226,12 +230,20 @@ Try explaining these questions in your own words:
 
 ## Section 2 — Building the cross-toolchain and temporary tools (Chapters 5–6)
 
-**Status:** Planned. This is the next implementation stage.
+**Status:** Implemented. Binutils pass 1, GCC pass 1, Linux API headers and
+interrupted-install recovery are verified. The remaining 19 recipes await
+runtime validation.
 
 Section 1 supplies the prepared target and clean `lfs` environment. This
 section creates the first toolchain that can build programs against the
 target's headers and libraries and then builds the basic tools we need to
 enter the target independently of Debian's userspace.
+
+The recipe layout gives each of the 22 numbered build steps its own
+annotated Bash script, grouped by chapter in the LFS 13.1-systemd profile.
+Read each recipe alongside its corresponding section of the book. The
+[toolchain build guide](build-toolchain.md) contains the Windows commands
+and acceptance checks for this stage.
 
 ### 2A. Understand cross-compilation
 
@@ -249,22 +261,38 @@ linker, compiler, C library, kernel API headers, and dynamic linker. These
 concepts explain why LFS performs several passes even on the same CPU
 architecture.
 
+**Follow Wisteria:** First read the
+[`section2-steps.txt`](../profiles/lfs-13.1-systemd/section2-steps.txt)
+build plan, which gives the recipe order, source archive, and extracted
+directory for each operation. Then follow
+[`build-toolchain.ps1`](../bootstrap/build-toolchain.ps1) into
+[`build-toolchain.sh`](../bootstrap/build-toolchain.sh). Find how the
+runner uses the Section 1 receipt to validate its starting target and
+uses [`run-as-lfs.sh`](../bootstrap/run-as-lfs.sh) to invoke
+[`run-build-step.sh`](../bootstrap/run-build-step.sh). The latter handles
+fresh extraction, recipe execution, and cleanup for each operation.
+
 ### 2B. Build the first cross-toolchain
 
 Start with the [Chapter 5 introduction][chapter5], then read the packages
 in order:
 
-1. [Binutils pass 1][binutils-pass1]
-2. [GCC pass 1][gcc-pass1]
-3. [Linux API headers][linux-headers]
-4. [Glibc][glibc-cross], including the compiler and interpreter checks
-5. [Libstdc++][libstdcpp]
+| LFS reading | Wisteria recipe |
+| --- | --- |
+| [Binutils pass 1][binutils-pass1] | [`binutils-pass1.sh`](../profiles/lfs-13.1-systemd/chapter05/binutils-pass1.sh) |
+| [GCC pass 1][gcc-pass1] | [`gcc-pass1.sh`](../profiles/lfs-13.1-systemd/chapter05/gcc-pass1.sh) |
+| [Linux API headers][linux-headers] | [`linux-headers.sh`](../profiles/lfs-13.1-systemd/chapter05/linux-headers.sh) |
+| [Glibc][glibc-cross] | [`glibc.sh`](../profiles/lfs-13.1-systemd/chapter05/glibc.sh) |
+| [Libstdc++][libstdcpp] | [`libstdc++.sh`](../profiles/lfs-13.1-systemd/chapter05/libstdc++.sh) |
 
 As you read, distinguish `--prefix`, `--target`, `--host`, `--with-sysroot`,
 and `DESTDIR`. Follow where each package's files are installed and what
 the tools are intended to compile or link against. The Linux API headers
 describe the kernel interfaces that userspace programs use. The running
-kernel for this milestone continues to come from WSL2.
+kernel for this milestone continues to come from WSL2. Read the Glibc
+recipe's sanity checks particularly closely to see how the generated
+executable's interpreter, header paths, and linker searches establish
+that the cross-toolchain is using the intended target files.
 
 ### 2C. Build the target's temporary tools
 
@@ -274,14 +302,57 @@ package instructions in order, paying particular attention to
 [GCC pass 2][gcc-pass2]. These show how the first cross-toolchain leads to
 tools that can run inside the target chroot.
 
-Revisit the toolchain technical notes after following the package builds.
-The Wisteria code walkthroughs and logs for Section 2 will be added as
-that work is implemented.
+**Follow Wisteria:** Read the
+[`chapter06/` recipes](../profiles/lfs-13.1-systemd/chapter06) in the order
+listed in the build plan. Compare [`m4.sh`](../profiles/lfs-13.1-systemd/chapter06/m4.sh),
+which seeds `config.site`, [`ncurses.sh`](../profiles/lfs-13.1-systemd/chapter06/ncurses.sh)
+and [`file.sh`](../profiles/lfs-13.1-systemd/chapter06/file.sh), which first
+build host-native tools that the target builds need, and
+[`gcc-pass2.sh`](../profiles/lfs-13.1-systemd/chapter06/gcc-pass2.sh),
+which installs the compiler that will run in the future LFS system.
+Revisit the toolchain technical notes after following these package builds.
+
+### 2D. Understand package checkpoints and recovery
+
+Read the recovery section of the [toolchain build guide](build-toolchain.md)
+alongside [`section2-checkpoint.sh`](../bootstrap/section2-checkpoint.sh).
+Then trace the step loop and state updates in
+[`build-toolchain.sh`](../bootstrap/build-toolchain.sh).
+
+Pay attention to when the checkpoint is written and validated, when the
+active step is recorded, and when the completed record replaces it. LFS
+package installations can change shared directories and earlier libraries
+as well as their own files. A command failure or interruption can leave
+those changes incomplete. The rolling checkpoint preserves the whole
+pre-step target, including filesystem metadata, until every operation
+succeeds. Our restore process extracts a clean tree and places it at the
+original `$LFS` path because the cross-toolchain's prefixes and sysroot
+refer to that path.
+
+The first validated builds provide real examples to study. In `build-001`,
+look at the Binutils pass 1 package log and the completed recipe receipt.
+In `build-003`, compare the intentionally interrupted installation log
+with the successful retry log. The stage log records how the interrupted
+step's checkpoint was restored before the fresh attempt. Both builds
+reached one completed step, and their checkpoint files were discarded.
+`build-001` then completed GCC pass 1 and reached two completed steps.
+The cross-compiler produced valid C and C++ object files, selected the
+target sysroot and cross-linker, and installed the expected `limits.h`.
+`build-001` then installed 1,032 Linux 7.1.8 API headers and reached three
+completed steps. A C compilation probe confirmed that the cross-compiler
+resolved these headers from `$LFS/usr/include`. The running kernel is
+still supplied by WSL2. The Glibc recipe will build the target C library
+and verify linking against it.
+Use the [toolchain build guide's](build-toolchain.md) inspection commands
+to find these files under `/var/lib/wisteria/builds/<build-name>/logs/section2/`
+and read `section2.state`.
 
 **Learning checkpoint:** Why does an x86-64 to x86-64 cross-compiler help
 isolate the new system from Debian? Why can a program be configured for
 `/usr` while its installation is placed under `$LFS`? What changes
-between the first and second passes of Binutils and GCC?
+between the first and second passes of Binutils and GCC? Why must we
+keep the checkpoint until after publishing the completed step receipt,
+and why does restoring the target at its original path matter?
 
 ## Section 3 — Entering chroot and finishing the bootstrap (Chapter 7)
 

@@ -60,3 +60,7 @@ pinned Debian WSL2 instance and verify setup on a rerun.
 The [build preparation guide](docs/prepare-build.md) covers Chapters 1–4
 of LFS, including creating a named build from Windows PowerShell,
 downloading the pinned sources, and preparing the build environment.
+
+The [toolchain build guide](docs/build-toolchain.md) covers Chapters 5–6,
+including the 22 ordered package recipes, per-attempt logs, incremental
+builds, and rolling checkpoint recovery.

@@ -154,8 +154,8 @@ wsl -d WisteriaBuild -u root --exec ls -lt /var/lib/wisteria/builds/build-001/lo
 
 ### Observed Chapter 5 validation
 
-Binutils pass 1, GCC pass 1, Linux API headers and the checkpoint
-lifecycle were verified in WisteriaBuild. The remaining 19 recipes and
+Binutils pass 1, GCC pass 1, Linux API headers, Glibc and the checkpoint
+lifecycle were verified in WisteriaBuild. The remaining 18 recipes and
 further interruption cases during checkpoint creation or restoration
 still require runtime validation.
 
@@ -201,6 +201,19 @@ still require runtime validation.
   diagnostics in the package log. The source tree and checkpoint were
   removed, all 94 inputs were verified, and a rerun through the same
   boundary skipped all three completed steps.
+- `build-001` completed Glibc 2.44 in 208 seconds with `MAKEFLAGS=-j4`.
+  Every LFS toolchain sanity check passed, including the target ELF
+  interpreter, three startup objects, compiler header search paths,
+  sysroot-relative linker search directories, target `libc.so.6`, and
+  target dynamic loader. An independent probe included the installed
+  Glibc 2.44 headers, linked against the target C library, and produced
+  an x86-64 ELF executable requesting `/lib64/ld-linux-x86-64.so.2` and
+  `libc.so.6`. Both loader symlinks and the installed `ldd` script were
+  correct. The executable was inspected statically. The log had zero fatal
+  diagnostics and 45 nonfatal warning lines, including the book's
+  documented optional `msgfmt` notice. All 94 source inputs were verified,
+  the checkpoint and extracted tree were removed, and a rerun through
+  Glibc skipped all four completed steps.
 
 The [study guide](study-guide.md) provides a reading path through the
 package instructions and the orchestration and recovery scripts.

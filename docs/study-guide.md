@@ -14,8 +14,8 @@ implementation sessions.
 **Current checkpoint:** Section 1 is implemented and its fresh-build,
 rerun, cache-reuse, and interruption-recovery checks have passed.
 Section 2 is implemented with 22 recipes and rolling checkpoint recovery.
-Binutils pass 1, GCC pass 1 and the Linux API headers have been validated,
-including healthy reruns and recovery from a partial Binutils
+Binutils pass 1, GCC pass 1, the Linux API headers and Glibc have been
+validated, including healthy reruns and recovery from a partial Binutils
 installation. The remaining recipes await runtime validation.
 Sections 3–5 contain advance reading for the planned work and will gain
 code walkthroughs as their implementations arrive.
@@ -230,9 +230,9 @@ Try explaining these questions in your own words:
 
 ## Section 2 — Building the cross-toolchain and temporary tools (Chapters 5–6)
 
-**Status:** Implemented. Binutils pass 1, GCC pass 1, Linux API headers and
-interrupted-install recovery are verified. The remaining 19 recipes await
-runtime validation.
+**Status:** Implemented. Binutils pass 1, GCC pass 1, Linux API headers,
+Glibc and interrupted-install recovery are verified. The remaining 18
+recipes await runtime validation.
 
 Section 1 supplies the prepared target and clean `lfs` environment. This
 section creates the first toolchain that can build programs against the
@@ -341,8 +341,12 @@ target sysroot and cross-linker, and installed the expected `limits.h`.
 `build-001` then installed 1,032 Linux 7.1.8 API headers and reached three
 completed steps. A C compilation probe confirmed that the cross-compiler
 resolved these headers from `$LFS/usr/include`. The running kernel is
-still supplied by WSL2. The Glibc recipe will build the target C library
-and verify linking against it.
+still supplied by WSL2. `build-001` then built Glibc 2.44 and passed every
+toolchain sanity check from Section 5.5. The independent linked-program
+probe confirmed the cross-compiler selected the target's C library,
+headers, startup objects, and dynamic loader. Review the Glibc package
+log's final sanity-check block to see the actual search paths. Four
+steps are now complete, with Libstdc++ as the next recipe.
 Use the [toolchain build guide's](build-toolchain.md) inspection commands
 to find these files under `/var/lib/wisteria/builds/<build-name>/logs/section2/`
 and read `section2.state`.

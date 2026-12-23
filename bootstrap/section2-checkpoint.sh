@@ -1,11 +1,21 @@
 #!/bin/bash
-# Sourced by the Section 2 runner after it acquires the workspace lock.
-# The runner supplies build_dir and LFS and keeps the active step in its
-# own receipt. A checkpoint is a full, uncompressed archive of rootfs,
-# including its independent copy of the verified source files.
+# Sourced by the Section 2 or Section 3 runner after it acquires the
+# workspace lock. The runner supplies build_dir and LFS and keeps the
+# active step in its own receipt. A checkpoint is a full, uncompressed
+# archive of rootfs, including its independent copy of the verified sources.
+
+# Use the same recovery procedure at both stages, with distinct archive
+# and restore directory names. Validate the section before constructing
+# paths and make it read-only so no later operation can redirect cleanup.
+checkpoint_section=${checkpoint_section:-section2}
+case $checkpoint_section in
+    section2|section3) ;;
+    *) printf 'Invalid checkpoint section: %s\n' "$checkpoint_section" >&2; exit 1 ;;
+esac
+readonly checkpoint_section
 
 checkpoint_fail() {
-    printf 'Section 2 checkpoint: %s\n' "$*" >&2
+    printf 'Section %s checkpoint: %s\n' "${checkpoint_section#section}" "$*" >&2
     exit 1
 }
 
@@ -75,8 +85,8 @@ checkpoint_remove_tree() {
     # after validating the parent, the directory itself, and its mounts.
     checkpoint_validate_context
     case $path in
-        "$build_dir/.section2-restore") checkpoint_require_staging "$path" ;;
-        "$build_dir/.section2-dirty") checkpoint_require_directory "$path" 755 ;;
+        "$build_dir/.${checkpoint_section}-restore") checkpoint_require_staging "$path" ;;
+        "$build_dir/.${checkpoint_section}-dirty") checkpoint_require_directory "$path" 755 ;;
         *) checkpoint_fail "Refusing recursive checkpoint cleanup of $path." ;;
     esac
     # rm removes symbolic links as links. --one-file-system and
@@ -96,12 +106,12 @@ checkpoint_digest() {
 }
 
 checkpoint_create() {
-    local archive=$build_dir/section2-checkpoint.tar
-    local temporary=$build_dir/.section2-checkpoint.tar.tmp
+    local archive=$build_dir/${checkpoint_section}-checkpoint.tar
+    local temporary=$build_dir/.${checkpoint_section}-checkpoint.tar.tmp
     local digest path
     checkpoint_validate_context
     checkpoint_require_directory "$LFS" 755
-    for path in "$archive" "$temporary" "$build_dir/.section2-restore" "$build_dir/.section2-dirty"; do
+    for path in "$archive" "$temporary" "$build_dir/.${checkpoint_section}-restore" "$build_dir/.${checkpoint_section}-dirty"; do
         if checkpoint_exists "$path"; then
             checkpoint_fail "Clear the inactive checkpoint before creating another: $path."
         fi
@@ -135,10 +145,10 @@ checkpoint_create() {
 }
 
 checkpoint_restore() {
-    local archive=$build_dir/section2-checkpoint.tar
-    local temporary=$build_dir/.section2-checkpoint.tar.tmp
-    local staging=$build_dir/.section2-restore
-    local dirty=$build_dir/.section2-dirty
+    local archive=$build_dir/${checkpoint_section}-checkpoint.tar
+    local temporary=$build_dir/.${checkpoint_section}-checkpoint.tar.tmp
+    local staging=$build_dir/.${checkpoint_section}-restore
+    local dirty=$build_dir/.${checkpoint_section}-dirty
     local expected_digest=${1:-} actual_digest
     [[ $# == 1 && $expected_digest =~ ^[0-9a-f]{64}$ ]] ||
         checkpoint_fail 'A valid active-step checkpoint digest is required for restoration.'
@@ -208,14 +218,14 @@ checkpoint_restore() {
 }
 
 checkpoint_discard() {
-    local archive=$build_dir/section2-checkpoint.tar
-    local temporary=$build_dir/.section2-checkpoint.tar.tmp
+    local archive=$build_dir/${checkpoint_section}-checkpoint.tar
+    local temporary=$build_dir/.${checkpoint_section}-checkpoint.tar.tmp
     local path
     checkpoint_validate_context
     checkpoint_require_directory "$LFS" 755
     # The runner only calls discard with an inactive step. A restore must
     # have finished cleaning its staging trees before the receipt is inactive.
-    for path in "$build_dir/.section2-restore" "$build_dir/.section2-dirty"; do
+    for path in "$build_dir/.${checkpoint_section}-restore" "$build_dir/.${checkpoint_section}-dirty"; do
         if checkpoint_exists "$path"; then
             checkpoint_fail "Unexpected restore remnant beside an inactive step: $path."
         fi

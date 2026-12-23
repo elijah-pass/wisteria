@@ -16,10 +16,16 @@ rerun, cache-reuse, and interruption-recovery checks have passed.
 Section 2 is complete in `build-001`. All 22 Chapter 5–6 recipes passed
 their build and readiness checks, including healthy reruns and recovery
 from a partial Binutils installation in `build-003`. The temporary target
-is ready to enter the Chapter 7 chroot, where we can execute its tools
-and native compiler.
-Sections 3–5 contain advance reading for the planned work and will gain
-code walkthroughs as their implementations arrive.
+provided the tools and native compiler used to enter the Chapter 7 chroot.
+Section 3 Phase 1 (entering the chroot and preparing the filesystem) is
+complete in `build-001`. Native C and C++ compilation and execution,
+private namespace behavior, and checkpoint recovery have passed. The
+remaining eight Chapter 7 package recipes in Phase 2 are complete and
+their native checks and package-level checkpoint recovery have passed.
+Section 3 Phase 3 cleanup, permanent backup publication and recovery
+checks have also passed. The backup was independently extracted and
+verified, and `build-001` is ready for Chapter 8. Sections 4–5 remain
+planned.
 
 ## Getting oriented
 
@@ -400,11 +406,17 @@ and why does restoring the target at its original path matter?
 
 ## Section 3 — Entering chroot and finishing the bootstrap (Chapter 7)
 
-**Status:** Planned.
+**Status:** Section 3 is complete and validated in `build-001`. All eight
+native temporary package builds, the cleanup and the permanent backup
+passed verification, including recovery from controlled failures.
 
 The temporary tools from Section 2 allow us to enter the target and
-continue building with its own userspace. Read the following sections
-before the individual temporary package builds.
+continue building with its own userspace. Follow the [chroot preparation
+guide](prepare-chroot.md) for the first Windows command and acceptance
+checks. Read the following sections before the individual temporary
+package builds.
+
+### 3A. Enter the chroot and prepare the filesystem
 
 1. [Chapter 7 introduction][chapter7] and [§7.2 Changing Ownership][ownership].
 2. [§7.3 Preparing Virtual Kernel File Systems][kernfs] and
@@ -417,13 +429,117 @@ before the individual temporary package builds.
 Study why ownership changes before entering the chroot, how the process's
 filesystem root and tool lookup change, and why `/dev`, `/proc`, `/sys`,
 and `/run` must be made available. The guest and target continue sharing
-the WSL2 kernel. Wisteria's planned mount lifecycle also includes cleanup
-on failure. At the end of Chapter 7, the book describes a possible
-recovery point before temporary tools are replaced by final packages.
+the WSL2 kernel.
+
+**Follow Wisteria:** [`prepare-chroot.sh`](../bootstrap/prepare-chroot.sh)
+validates the Section 2 receipt and uses a rolling checkpoint for the whole
+first phase. Read the [ownership recipe](../profiles/lfs-13.1-systemd/chapter07/changing-ownership.sh)
+alongside §7.2. Then trace [`run-in-chroot.sh`](../bootstrap/run-in-chroot.sh),
+which creates private mount and PID namespaces, mounts the kernel-backed
+filesystems, runs a recipe through the target Bash, and releases the mounts.
+The namespace restricts mount visibility to the worker's session. The
+chroot changes its filesystem root. Both are important to understand as we
+build the rest of the system.
+
+Read [creating-directories.sh](../profiles/lfs-13.1-systemd/chapter07/creating-directories.sh)
+and [creating-essential-files.sh](../profiles/lfs-13.1-systemd/chapter07/creating-essential-files.sh)
+alongside the book's directory and account instructions. Pay attention to
+root and temporary directory permissions, the `tester` account for later
+package tests, and the symlinks to `/run` and `/proc`. Finally, study
+[`verify-chroot.sh`](../profiles/lfs-13.1-systemd/chapter07/verify-chroot.sh).
+For the first time our checks executed programs produced with the target's
+own compiler and dynamic loader inside the target environment. The Phase 1
+logs show the two programs running with the native GCC and G++ 16.2.0.
+They also record a recovery exercise: after deliberately failing the
+essential-files recipe, the next invocation restored the pre-chapter
+checkpoint and replayed the setup. A subsequent verifier correction and
+second restoration ended at `stage=chroot-ready`. The healthy rerun did
+only the native checks. Host-side inspection during that rerun confirmed
+the worker had its own mount and PID namespaces and that all six kernel
+filesystem mounts were private. A temporary interruption probe also
+verified cleanup after SIGTERM. See the [observed validation results](prepare-chroot.md#observed-phase-1-validation)
+for the log filenames and further details to study.
+
+### 3B. Build the additional native temporary tools
+
+Read the [Phase 2 build guide](build-chroot-tools.md) alongside the package
+instructions in the pinned book. The build guide links all eight sections
+in order and to the matching annotated recipes. Pay particular attention
+to Gettext's temporary install of three programs, the Perl module paths,
+and how Zlib and mpdecimal precede Python so its native modules can use
+those libraries. Python's temporary build defers additional modules until
+their dependencies are installed in Chapter 8.
+
+**Follow Wisteria:** [`section3-steps.txt`](../profiles/lfs-13.1-systemd/section3-steps.txt)
+lists the archive, expected source directory, and recipe for each package.
+Follow [`section3-packages.sh`](../bootstrap/section3-packages.sh) to see
+how its package records extend the original Phase 1 receipt. Then trace
+[`run-chroot-build-step.sh`](../bootstrap/run-chroot-build-step.sh), which
+extracts and verifies the source, runs the recipe within the native shell,
+and removes the extracted directory after its smoke check. Compare this
+wrapper with Chapter 5–6's `run-build-step.sh`. The native recipes can
+install directly under `/usr` because the target is already their root.
+
+Review [`verify-packages.sh`](../profiles/lfs-13.1-systemd/chapter07/verify-packages.sh)
+to see how we exercise each installed tool or library inside the chroot.
+For example, the Zlib check links a small compression program, while the
+Python check imports that library and the C decimal module. Notice where
+the runner restores an active package's checkpoint and when it publishes
+the new completion record. In `build-001`, Gettext, Bison and Perl finished
+before we deliberately failed Zlib after installation. The saved checkpoint
+contained the earlier tools, but no Zlib installation. Rerunning restored
+that exact package boundary, reverified the first three installed tools,
+then retried Zlib and completed the remaining packages. Python verified
+its native `zlib` and `_decimal` modules using the libraries from the two
+preceding recipes. The final native checks for all eight packages and a
+healthy rerun passed, and the receipt now says `stage=packages-ready`.
+See the [observed Phase 2 results](build-chroot-tools.md#observed-phase-2-validation)
+for the successful package logs and recovery example.
+
+### 3C. Clean up and save the temporary system
+
+Read [§7.15 Cleaning Up and Saving the Temporary System][saving] and the
+[Chapter 7 finalization guide](finish-bootstrap.md). The cleanup removes
+the temporary documentation, libtool archives and `/tools`. At this point,
+the native compiler and libraries under `/usr` must support the remaining
+builds without anything from the earlier cross-toolchain.
+
+**Follow Wisteria:** [`cleanup.sh`](../profiles/lfs-13.1-systemd/chapter07/cleanup.sh)
+implements the book's three cleanup operations. Read
+[`verify-cleanup.sh`](../profiles/lfs-13.1-systemd/chapter07/verify-cleanup.sh)
+to see the native C/C++ checks repeated after `/tools` is removed. Then
+trace [`section3-finalize.sh`](../bootstrap/section3-finalize.sh). It
+commits successful cleanup as a separate recovery boundary, and
+[`section3-backup.sh`](../bootstrap/section3-backup.sh) creates the
+compressed archive beside the target. Observe why backup creation and
+comparison happen after exiting the chroot, releasing its mounts and
+clearing temporary script staging. The archive includes the sources and
+preserves filesystem metadata. It is retained for Chapter 8, separate
+from the rolling checkpoint that protects one active operation.
+
+The [observed Phase 3 results](finish-bootstrap.md#observed-phase-3-validation)
+record recovery from three separate boundaries in `build-001`. A failed
+cleanup restored the complete pre-cleanup checkpoint, losing none of the
+previously installed packages. An actual interruption of XZ compression
+left the cleaned target committed and allowed archive creation to restart.
+Finally, an interruption after publishing the permanent archive but before
+writing the ready receipt was recovered by verifying and adopting the
+existing file. Native compiler and tool checks after cleanup passed, and
+the permanent `section3-ready.tar.xz` (about 1.14 GiB) was independently
+extracted into a clean sibling directory. The complete contents, metadata,
+hardlink relationships and pinned input checksums matched the live target.
+The temporary restore was removed and the retained backup is now our
+starting recovery point for Chapter 8.
 
 **Learning checkpoint:** What changes when the target becomes `/` for a
 chroot process? Which interfaces still come from the WSL2 kernel, and
-why are they needed by the package builds?
+why are they needed by the package builds? How does a private mount
+namespace affect the view of those interfaces from the Debian host? Why
+do we create the checkpoint before changing ownership and mounting them?
+Why are the Zlib and mpdecimal libraries needed before Python, and why
+does a failed installation require restoring the filesystem before retrying?
+Why can we now delete `/tools`? What distinguishes the retained Chapter 7
+backup from the rolling package checkpoint?
 
 ## Section 4 — Building the final base system (Chapter 8)
 

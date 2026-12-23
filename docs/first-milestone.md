@@ -164,14 +164,24 @@ implementation and its acceptance checks. [LFS toolchain notes][toolchain]
 
 ### 3. Enter the target and finish bootstrapping (chapter 7)
 
-Validate the target path, set ownership, and prepare the kernel-backed
-mounts under the target (`/dev`, `/proc`, `/sys`, and `/run`, including the
-required nested mounts). Enter the target's Bash with a clean environment
-and finish building the temporary tools there. Exit and unmount the
-filesystems after use, including on failure. The book's optional backup
-at the end of this chapter is a recovery point before the final builds
-start overwriting temporary files. [LFS chroot setup][chroot] ·
-[Saving the temporary system][backup]
+Use the [chroot preparation guide](prepare-chroot.md) for the implemented
+first phase. Validate the completed Section 2 receipt, checkpoint the target,
+set ownership, and prepare the kernel-backed mounts in a new private mount
+namespace for each chroot session. Use a fresh PID namespace to bound the
+worker process lifetime. Enter the target's Bash with a clean environment,
+create its directories and essential accounts, then compile and execute
+programs with its native C and C++ toolchain. Exit and release the mounts
+after each operation, including on failure.
+
+Continue with the eight temporary package builds in the pinned release,
+one annotated recipe per package. The [Phase 2 build guide](build-chroot-tools.md)
+covers the package runner, native smoke checks and rolling checkpoints
+with the target unmounted at checkpoint and restore boundaries. The
+[finalization guide](finish-bootstrap.md) covers the Chapter 7 cleanup
+transaction and the retained `section3-ready.tar.xz` backup beside each
+named target. Publish its SHA-256 in the ready receipt after verification,
+before the final builds start overwriting the temporary system. [LFS
+chroot setup][chroot] · [Saving the temporary system][backup]
 
 ### 4. Build the final base system (chapter 8)
 

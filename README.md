@@ -64,3 +64,15 @@ downloading the pinned sources, and preparing the build environment.
 The [toolchain build guide](docs/build-toolchain.md) covers Chapters 5–6,
 including the 22 ordered package recipes, per-attempt logs, incremental
 builds, and rolling checkpoint recovery.
+
+The [chroot preparation guide](docs/prepare-chroot.md) covers the initial
+Chapter 7 ownership transition, private namespaces, target filesystem
+setup, and native toolchain verification.
+
+The [chroot tools build guide](docs/build-chroot-tools.md) covers the
+eight additional Chapter 7 package recipes, native smoke checks, and
+package-level recovery inside the prepared chroot.
+
+The [Chapter 7 finalization guide](docs/finish-bootstrap.md) covers cleanup,
+verification of the native toolchain without `/tools`, and the permanent
+compressed backup of the temporary system.

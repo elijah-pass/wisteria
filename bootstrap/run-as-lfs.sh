@@ -90,6 +90,12 @@ fi
 for directory in "$workspace/builds" "$build_dir" "$lfs_root"; do
     check_directory "$directory" 755:0:0
 done
+# Chapter 7 transfers ownership to the target's root user. Even if that
+# transition stopped before chown, its receipt reserves the target for its
+# checkpoint and chroot runner. The old shell must not begin more work here.
+for receipt in "$build_dir/section3.state" "$build_dir/.section3.state.tmp"; do
+    [[ ! -e $receipt && ! -L $receipt ]] || fail 'This build has advanced to Section 3; use prepare-chroot.ps1.'
+done
 [[ $(findmnt -n -o FSTYPE --target "$lfs_root") == ext4 ]] ||
     fail "The target must be on the guest's ext4 filesystem."
 

@@ -95,6 +95,11 @@ check_mounts
 require_directory "$build_dir"
 require_directory "$build_dir/logs"
 require_state_file "$section1_state"
+# Section 3 changes ownership and eventually removes the cross-toolchain.
+# A started Section 3 has its own receipt; resume through that launcher.
+if exists "$build_dir/section3.state" || exists "$build_dir/.section3.state.tmp"; then
+    fail 'This build has advanced to Section 3. Continue with the Chapter 7 launcher.'
+fi
 
 # The source manifests are the same files prepared in Section 1. Record the
 # SHA-256 fingerprint of the explicit step plan as well. A changed completed
@@ -260,6 +265,7 @@ note "Stage log: $stage_log"
 # Reuse host validation and the checkpoint helper. Source the helper after
 # acquiring the workspace lock and validating the build parent above.
 /bin/bash --noprofile --norc "$script_dir/setup-host.sh" "$snapshot" "$script_dir/check-host.sh" 2>&1 | tee -a -- "$stage_log"
+checkpoint_section=section2
 source "$script_dir/section2-checkpoint.sh"
 
 # An interrupted active step may have partially overwritten installed files.
@@ -330,34 +336,8 @@ check_profile_unchanged() {
         fail 'The pinned source manifests or step plan changed while building.'
 }
 
-# Final acceptance at the Chapter 6 boundary uses static inspection. The
-# temporary target programs are cross-compiled and will first run in the
-# Chapter 7 chroot. In particular GCC pass 2 deliberately ends the usefulness
-# of the cross-toolchain, so these checks use Debian's readelf explicitly.
-verify_temporary_system() {
-    local program path output
-    for program in bash m4 gawk grep gzip make patch sed tar xz file find diff gcc g++ ld as readelf; do
-        [[ -f $LFS/usr/bin/$program && -x $LFS/usr/bin/$program ]] || fail "Missing target program: /usr/bin/$program"
-    done
-    [[ -f $LFS/usr/sbin/chroot && -x $LFS/usr/sbin/chroot ]] || fail 'Missing target chroot utility.'
-    [[ -L $LFS/usr/bin/sh && $(readlink -- "$LFS/usr/bin/sh") == bash ]] || fail 'Expected target sh -> bash.'
-    [[ -L $LFS/usr/bin/cc && $(readlink -- "$LFS/usr/bin/cc") == gcc ]] || fail 'Expected target cc -> gcc.'
-    [[ -f $LFS/usr/lib/libc.so.6 && -f $LFS/usr/lib/ld-linux-x86-64.so.2 &&
-        -L $LFS/lib64/ld-linux-x86-64.so.2 &&
-        $(readlink -- "$LFS/lib64/ld-linux-x86-64.so.2") == ../lib/ld-linux-x86-64.so.2 &&
-        $LFS/lib64/ld-linux-x86-64.so.2 -ef $LFS/usr/lib/ld-linux-x86-64.so.2 ]] ||
-        fail 'The target C library or dynamic loader is missing.'
-    [[ -f $LFS/usr/lib/libstdc++.so.6 ]] || fail 'Missing target C++ runtime library.'
-    [[ -L $LFS/usr/lib/libncurses.so && $(readlink -- "$LFS/usr/lib/libncurses.so") == libncursesw.so &&
-        -f $LFS/usr/lib/libncursesw.so ]] || fail 'Missing target Ncurses compatibility library link.'
-    for path in "$LFS/usr/bin/bash" "$LFS/usr/bin/gcc" "$LFS/usr/bin/ld" "$LFS/usr/sbin/chroot"; do
-        output=$(/usr/bin/readelf -W -l -- "$path") || fail "Could not inspect target executable: $path"
-        [[ $output == *'[Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]'* ]] ||
-            fail "Unexpected dynamic interpreter in $path"
-        printf 'Verified target ELF interpreter: %s\n' "$path"
-    done
-    printf '%s\n' 'Temporary target system verified for Chapter 7.'
-}
+# Reuse the static checks at both sides of the Section 2 / Section 3 handoff.
+source "$script_dir/verify-temporary-system.sh"
 
 if [[ $stage == ready ]]; then
     verify_temporary_system 2>&1 | tee -a -- "$stage_log"

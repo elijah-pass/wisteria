@@ -116,6 +116,12 @@ ensure_root_directory "$cache_dir" 755
 ensure_root_directory "$builds_dir" 755
 ensure_root_directory "$build_dir" 755
 
+# Once Chapter 7 has started, the old unprivileged layout is historical.
+# Leave the target and its recovery data to the Section 3 runner.
+if exists "$build_dir/section3.state" || exists "$build_dir/.section3.state.tmp"; then
+    fail 'This build has advanced to Section 3; use prepare-chroot.ps1.'
+fi
+
 # Remember the actual release manifests used for this build. SHA-256 here
 # identifies the manifest files; individual archives use the book's checksums.
 [[ -f $profile_dir/wget-list-systemd && -f $profile_dir/md5sums ]] || fail 'Missing LFS profile manifests.'

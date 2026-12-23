@@ -12,75 +12,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# The guest name, exact root filesystem archive, SHA-256, and APT snapshot
-# together define the selected build-host profile. Use Windows' own wsl.exe.
-$distribution = 'WisteriaBuild'
-$snapshot = '20261123T000000Z'
+# Dot-source the shared host profile and WSL helpers. The dot loads their
+# variables and functions in this script's scope for use during setup.
+. (Join-Path $PSScriptRoot 'wsl-common.ps1')
 $archiveUrl = 'https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/865e49bb5782df1fa4b4c4d8d474e3583b67bfda/trixie/oci/blobs/rootfs.tar.gz'
-$archiveHash = '133e21d3e00f3d2179ee10bc16a86f143abd8d09d42089b8b8542a3f01c80448'
-$wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
-
-function Invoke-Wsl {
-    param([string[]]$Arguments)
-
-    # Native programs can write diagnostics to stderr while succeeding.
-    # Handle the process exit code ourselves so a diagnostic alone is tolerated.
-    $ErrorActionPreference = 'Continue'
-    $PSNativeCommandUseErrorActionPreference = $false
-    # & calls the executable, and @Arguments splats its individual arguments.
-    if ($Arguments[0] -eq '--status') {
-        # The Windows stub can emit UTF-16 diagnostics on stderr.
-        # Merge stderr into stdout for status so the caller can report it.
-        $output = & $wsl @Arguments 2>&1
-        $code = $LASTEXITCODE
-        $output | ForEach-Object { $_.ToString().Replace("`0", '') }
-    } else {
-        # Return stdout for Linux commands and let their stderr reach the console.
-        # WSL can emit NUL characters when PowerShell captures UTF-16 output.
-        & $wsl @Arguments | ForEach-Object { $_.ToString().Replace("`0", '') }
-        $code = $LASTEXITCODE
-    }
-    # LASTEXITCODE holds the native program's exit status. Turn failures into
-    # PowerShell exceptions so callers can stop setup or report useful context.
-    if ($code -ne 0) {
-        throw "wsl.exe $($Arguments[0]) exited with status $code."
-    }
-}
-
-function Get-WslRegistration {
-    # Microsoft documents BasePath here as the location of the distro disk.
-    # HKCU is the current user's registry, where this user's WSL registrations live.
-    $lxss = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss'
-    if (-not (Test-Path -LiteralPath $lxss)) { return }
-
-    foreach ($key in Get-ChildItem -LiteralPath $lxss) {
-        if ($key.GetValue('DistributionName') -eq $distribution) {
-            # Each registration key is named by its ID. Return a PowerShell object
-            # with the ID, disk directory, and WSL version for later comparison.
-            [pscustomobject]@{
-                Id = $key.PSChildName
-                Path = $key.GetValue('BasePath')
-                Version = $key.GetValue('Version')
-            }
-        }
-    }
-}
-
-function Assert-PlainPath {
-    param([string]$Path)
-
-    # Walk from the requested path up through its parents. LiteralPath avoids
-    # wildcard expansion, and missing paths are fine during initial setup.
-    while ($Path) {
-        $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
-        # -band tests the ReparsePoint attribute, which covers symlinks and
-        # junctions that could redirect setup writes to a different location.
-        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw "Use a setup directory without junctions or symbolic links. Found: $Path"
-        }
-        $Path = Split-Path -Parent $Path
-    }
-}
 
 function Save-Registration {
     param([string]$Id)
@@ -200,15 +135,7 @@ try {
     Assert-PlainPath $receiptPath
     Assert-PlainPath (Join-Path $installDirectory 'ext4.vhdx')
     $registration = Get-WslRegistration
-    $receipt = $null
-    if (Test-Path -LiteralPath $receiptPath) {
-        # -Raw reads one string. ConvertFrom-Json exposes its fields as properties.
-        $receipt = Get-Content -Raw -LiteralPath $receiptPath | ConvertFrom-Json
-        if ($receipt.Distribution -ne $distribution -or $receipt.InstallDirectory -ne $installDirectory -or
-            $receipt.ImageSha256 -ne $archiveHash -or $receipt.AptSnapshot -ne $snapshot) {
-            throw "Existing setup record does not match this build host profile: $receiptPath"
-        }
-    }
+    $receipt = Read-WslReceipt -ReceiptPath $receiptPath -InstallDirectory $installDirectory
 
     # A registration with a matching name must have Wisteria's receipt too.
     if ($registration -and -not $receipt) {
@@ -232,16 +159,10 @@ try {
         $registration = Get-WslRegistration
     }
 
-    # Normalize the extended-length Windows path prefix if present. Require a
-    # WSL2 registration in our install directory, with the recorded ID when known.
+    # Require a WSL2 registration in our install directory, with the recorded
+    # ID when known.
     if (-not $registration) { throw "WSL did not register $distribution after import." }
-    $registeredDirectory = [string]$registration.Path
-    if ($registeredDirectory.StartsWith('\\?\')) { $registeredDirectory = $registeredDirectory.Substring(4) }
-    if ($registration.Version -ne 2 -or -not $registration.Id -or
-        $registeredDirectory.TrimEnd('\', '/') -ne $installDirectory -or
-        ($receipt -and $receipt.RegistrationId -and $receipt.RegistrationId -ne $registration.Id)) {
-        throw "The registered $distribution does not match the recorded WSL2 identity and install path."
-    }
+    Assert-WslRegistration -Registration $registration -Receipt $receipt -InstallDirectory $installDirectory
 
     # Common arguments for guest commands target the exact distro as root,
     # start in the Linux root directory, and --exec launches the named executable.

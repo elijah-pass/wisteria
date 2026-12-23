@@ -1,5 +1,8 @@
 # First milestone — a repeatable LFS build
 
+Use the [study guide](study-guide.md) for a self-paced walkthrough of the
+build sequence, underlying concepts, and corresponding Wisteria code.
+
 ## Decisions
 
 The first milestone is a repeatable build of **LFS 13.1-systemd**, with
@@ -15,22 +18,109 @@ of the Linux build scripts.
 The build should handle the repetitive package work and make it easy to
 follow each stage, understand why it exists, and diagnose failures.
 
+### Build workspace
+
+Keep build data on the Linux filesystem inside `WisteriaBuild`, under
+`/var/lib/wisteria`. Give each build a name and its own target root and
+logs. The target root becomes `$LFS` for every stage of that build.
+
+```text
+/var/lib/wisteria/
+├── cache/
+│   └── lfs-13.1-systemd/
+└── builds/
+    ├── build-001/
+    │   ├── logs/
+    │   └── rootfs/
+    └── build-002/
+        ├── logs/
+        └── rootfs/
+```
+
+This allows us to start another build with an empty target, retain earlier
+builds for inspection and comparison, and reuse verified source downloads
+from a shared cache. Keeping logs beside each target also makes them
+accessible from the build host throughout the process.
+
+### Build commands
+
+Run the build commands from Windows PowerShell in the repository checkout,
+following the same approach as `bootstrap/setup-wsl.ps1`. A PowerShell
+launcher selects `WisteriaBuild`, passes the build name and other arguments
+to Bash, and reports the result. The Bash scripts perform the Linux build
+operations inside the guest and select the privileges appropriate to each
+step.
+
+### Source baseline
+
+For the first milestone, use the sources, patches, and checksums published
+with LFS 13.1-systemd on September 1, 2026. Keep the release's download and
+checksum lists in the repository so each build uses the same inputs.
+[LFS download list][download-list] · [LFS checksums][checksums]
+
+The milestone produces a release-exact baseline for learning and testing
+in the WSL2 chroot. Record applicable post-release security advisories and
+defer their fixes to a subsequent build profile. Use the same file contents
+and checksums when retrieving an archive from an alternate mirror.
+
+#### Advisory review (December 22, 2026)
+
+The release-specific errata lists zero miscellaneous corrections. The
+official advisory search for version 13.1 returned 190 LFS and BLFS
+advisories. Of these, 33 concern the following 15 package names present
+in our baseline. [LFS errata][errata] · [LFS security advisories][advisories]
+
+| Package | Baseline version | Advisory IDs (suffix of `sa-13.1-`) |
+| --- | --- | --- |
+| D-Bus | 1.16.2 | 123, 170 |
+| Expat | 2.8.3 | 022, 045, 064, 103, 139 |
+| Glibc | 2.44 | 043, 101, 126 |
+| Libffi | 3.8.0 | 140, 171 |
+| Linux | 7.1.8 | 102, 141 |
+| OpenSSL | 4.0.1 | 021, 046, 172 |
+| Patch | 2.8 | 087 |
+| PCRE2 | 10.47 | 023, 047 |
+| Pkgconf | 3.0.5 | 142 |
+| Python | 3.14.7 | 044, 088, 089, 173 |
+| Shadow | 4.20.2 | 143 |
+| Util-linux | 2.42.2 | 048 |
+| Vim | 9.2.1025 | 065, 086, 110 |
+| Xz | 5.8.3 | 024, 174 |
+| Zlib | 1.3.2 | 104 |
+
+This is an inventory by package name. The descriptions confirm that
+several issues affect the original versions, including Glibc (126),
+Xz (024), Python (044), and Util-linux (048). Complete affected-version
+ranges require further review for the other entries. The Linux tarball
+provides API headers for this milestone, and WSL2 supplies the running
+kernel. This dated review records the known security work for a future
+profile.
+
 ## Proposed build approach
 
 ### 1. Prepare the host and inputs (chapters 1–4)
 
 Provision the pinned Debian build host and run its unprivileged host
-check. Use an empty directory on the WSL Linux filesystem as `$LFS`,
-the target root for this run. This takes the place of the book's
-partitioning and formatting steps. [LFS host requirements][host]
+check. For a new build, start with an empty target at
+`/var/lib/wisteria/builds/<build-name>/rootfs` and use that path as `$LFS`.
+This takes the place of the book's partitioning and formatting steps.
+[LFS host requirements][host]
 
 Fetch the sources and patches using Chapter 3's versioned download list
 and check the files against its checksum list. Make them available under
 `$LFS/sources` so builds can find them after entering the chroot. Review
-the release's errata and advisories before fixing the input list. Record
-each adopted change, its reason, and its exact inputs. Keep verified
-downloads available for clean rebuilds. [LFS source downloads][sources] ·
+the release's errata and advisories and record applicable issues for the
+release-exact baseline. Keep verified downloads in the shared cache for
+clean rebuilds. [LFS source downloads][sources] ·
 [LFS errata][errata] · [LFS security advisories][advisories]
+
+Create the minimal LFS directory hierarchy and give the existing `lfs`
+account access to the directories specified in Chapter 4. Start a fresh
+unprivileged Bash process with the book's environment settings for the
+selected build. This replaces the permanent changes to the account's
+shell startup files and the host's Bash configuration. The
+[build preparation guide](prepare-build.md) documents the implementation
+and its acceptance checks. [LFS Chapter 4][environment]
 
 ### 2. Build the cross-toolchain and temporary tools (chapters 5–6)
 
@@ -93,8 +183,11 @@ adaptation with its reason.
 [book]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/
 [host]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter02/hostreqs.html
 [sources]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter03/introduction.html
-[errata]: https://linuxfromscratch.org/lfs/errata/stable-systemd/
+[download-list]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/wget-list-systemd
+[checksums]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/md5sums
+[errata]: https://www.linuxfromscratch.org/lfs/errata/13.1-systemd/
 [advisories]: https://linuxfromscratch.org/advisories/
+[environment]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter04/settingenvironment.html
 [toolchain]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/partintro/toolchaintechnotes.html
 [chroot]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter07/kernfs.html
 [backup]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter07/cleanup.html

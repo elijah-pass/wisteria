@@ -25,6 +25,15 @@ The project is currently in its architectural design phase.
   scripts. Explain what each logical block does, why it is needed, and
   how unfamiliar syntax or important command options work. Write the
   comments so the user can follow the code at their own pace.
+- Maintain [the study guide](docs/study-guide.md) as a companion to the
+  annotated scripts for asynchronous, self-paced learning. As each
+  stage is implemented or changes, update the guide with its role in the
+  end-to-end process, a reading order for the pinned LFS book and the
+  relevant Wisteria documentation and code, important concepts and
+  project adaptations, and learning checkpoints. Record observed
+  validation results and clearly mark future stages as planned. Keep the
+  guide current as part of the implementation so the user can study it
+  independently at any time.
 
 ## Engineering Principles
 

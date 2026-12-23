@@ -50,5 +50,13 @@ Wisteria is in early bootstrap development.
 The [first milestone](docs/first-milestone.md) pins LFS 13.1-systemd and
 outlines the proposed build for a WSL2 chroot.
 
+The [study guide](docs/study-guide.md) follows that milestone from start
+to finish, with self-paced reading paths through the LFS book and the
+annotated Wisteria scripts. It is updated as the project progresses.
+
 The [build host guide](docs/build-host.md) documents how to provision the
 pinned Debian WSL2 instance and verify setup on a rerun.
+
+The [build preparation guide](docs/prepare-build.md) covers Chapters 1–4
+of LFS, including creating a named build from Windows PowerShell,
+downloading the pinned sources, and preparing the build environment.

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run one trusted Section 3 operation inside the selected LFS target.
+# Run one trusted operation inside the selected LFS target.
 # This host-side launcher owns the temporary mounts and their lifetime.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
@@ -28,6 +28,23 @@ shift 4
 [[ $jobs =~ ^(0|[1-9][0-9]{0,9})$ && $jobs -le 2147483647 ]] || fail 'Invalid job count.'
 [[ $target_script =~ ^/\.wisteria-step/[A-Za-z0-9][A-Za-z0-9._+-]*\.sh$ ]] ||
     fail 'Expected a staged script within /.wisteria-step.'
+# Only the Chapter 9 checks and the Chapter 11 verifier can request a
+# disposable view. The locked runner supplies the expected script digest.
+read_only=false
+if [[ ${1:-} == --read-only ]]; then
+    [[ ${2:-} =~ ^[0-9a-f]{64}$ ]] || fail 'Expected the verifier SHA-256.'
+    case $target_script in
+        /.wisteria-step/verify-shell.sh|/.wisteria-step/verify-chapter9.sh)
+            [[ $# == 2 ]] || fail 'Unexpected Chapter 9 verification arguments.'
+            verifier_chapter=chapter09 ;;
+        /.wisteria-step/release.sh)
+            [[ $# == 4 && $3 == --verify && $4 =~ ^[a-z][a-z0-9-]{0,31}$ ]] ||
+                fail 'Expected a Chapter 11 verification and codename.'
+            verifier_chapter=chapter11 ;;
+        *) fail 'Unexpected read-only verifier.' ;;
+    esac
+    read_only=true
+fi
 [[ $EUID == 0 && ${WSL_DISTRO_NAME:-} == WisteriaBuild ]] ||
     fail 'Run as root in the managed WisteriaBuild WSL instance.'
 
@@ -71,18 +88,24 @@ while IFS= read -r mount_target; do
     esac
 done <<< "$mount_targets"
 
-# A root-controlled temporary directory holds only copies of the scripts the
-# outside runner selected. The Windows checkout is never mounted in chroot.
-require_directory "$lfs_root/.wisteria-step" 700
-[[ -f $lfs_root$target_script && ! -L $lfs_root$target_script &&
-    $(realpath -e -- "$lfs_root$target_script") == "$lfs_root$target_script" &&
-    $(stat -c '%u:%g:%h' -- "$lfs_root$target_script") == 0:0:1 ]] ||
-    fail "Unexpected staged chroot script: $target_script"
-script_permissions=$(stat -c '%a' -- "$lfs_root$target_script")
-case $script_permissions in
-    600|644|700|755) ;;
-    *) fail "Unsafe permissions on the staged chroot script: $target_script" ;;
-esac
+# The normal runner stages its script before unshare. The read-only
+# worker creates its own staging directory only after mounting the view.
+if [[ $read_only == true ]]; then
+    [[ ! -e $lfs_root/.wisteria-step && ! -L $lfs_root/.wisteria-step ]] ||
+        fail 'Unexpected staging directory in the completed target.'
+    require_directory "$build_dir/logs/section5" 755
+else
+    require_directory "$lfs_root/.wisteria-step" 700
+    [[ -f $lfs_root$target_script && ! -L $lfs_root$target_script &&
+        $(realpath -e -- "$lfs_root$target_script") == "$lfs_root$target_script" &&
+        $(stat -c '%u:%g:%h' -- "$lfs_root$target_script") == 0:0:1 ]] ||
+        fail "Unexpected staged chroot script: $target_script"
+    script_permissions=$(stat -c '%a' -- "$lfs_root$target_script")
+    case $script_permissions in
+        600|644|700|755) ;;
+        *) fail "Unsafe permissions on the staged chroot script: $target_script" ;;
+    esac
+fi
 
 if [[ $jobs == 0 ]]; then
     jobs=$(nproc)
@@ -99,7 +122,10 @@ if [[ $worker == false ]]; then
     # process group (the pinned util-linux does not forward individual
     # SIGINT or SIGTERM signals sent only to unshare).
     script_path=$(realpath -e -- "${BASH_SOURCE[0]}")
-    exec /usr/bin/unshare --mount --propagation private --pid --fork \
+    # Local hostname lookups need no external network or running services.
+    namespace_options=()
+    if [[ $read_only == true ]]; then namespace_options=(--net --uts); fi
+    exec /usr/bin/unshare --mount --propagation private --pid --fork "${namespace_options[@]}" \
         --kill-child /bin/bash --noprofile --norc "$script_path" \
         --namespace-worker "$build_name" "$jobs" "$workspace_lock" "$target_script" "$@"
 fi
@@ -113,6 +139,7 @@ printf 'Preparing kernel filesystems in private namespaces for %s.\n' "$build_na
 for name in dev proc sys run; do
     path=$lfs_root/$name
     if [[ ! -e $path && ! -L $path ]]; then
+        [[ $read_only == false ]] || fail "Missing mount point in completed target: $path"
         mkdir -m 0755 -- "$path"
     fi
     require_directory "$path" 755
@@ -168,11 +195,54 @@ mount_and_check() {
         fail "Expected $expected_type mounted at $path"
 }
 
+# A private tmpfs temporarily covers the log directory only in this worker.
+# The parent still sees the real logs and receives our output through a pipe.
+# OverlayFS reads the target through a read-only bind mount. Staging files,
+# the verifier's temporary home and any copy-on-write data live in memory.
+if [[ $read_only == true ]]; then
+    scratch=$build_dir/logs/section5
+    mount_and_check "$scratch" tmpfs -vt tmpfs -o mode=0700,nosuid,nodev,size=64M tmpfs "$scratch"
+    # OverlayFS takes the merged root's mode from the upper directory.
+    # Match the validated target root while keeping the parent private.
+    mkdir -m 0700 -- "$scratch"/{lower,work,view}
+    mkdir -m 0755 -- "$scratch/upper"
+    mount_and_check "$scratch/lower" ext4 -v --bind "$lfs_root" "$scratch/lower"
+    mount -o remount,bind,ro "$scratch/lower"
+    [[ ,$(findmnt -rn -o OPTIONS --mountpoint "$scratch/lower"), == *,ro,* ]] ||
+        fail 'The target lower layer is not read-only.'
+    mount_and_check "$scratch/view" overlay -vt overlay \
+        -o "lowerdir=$scratch/lower,upperdir=$scratch/upper,workdir=$scratch/work" overlay "$scratch/view"
+    lfs_root=$scratch/view
+    require_directory "$lfs_root" 755
+    mkdir -m 0700 -- "$lfs_root/.wisteria-step"
+    verifier=$(
+        cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../profiles/lfs-13.1-systemd/$verifier_chapter"
+        printf '%s/%s\n' "$PWD" "${target_script##*/}"
+    )
+    [[ -f $verifier && ! -L $verifier ]] || fail "Invalid verifier: $verifier"
+    install -o root -g root -m 0600 -- "$verifier" "$lfs_root$target_script"
+    digest=$(sha256sum < "$lfs_root$target_script")
+    [[ ${digest%% *} == "$2" ]] || fail "Changed verifier: $target_script"
+    shift 2
+fi
+
 # These suites can inspect host devices or try to attach loop devices.
 # Limit the private /dev to character devices and terminals so upstream
 # tests can skip unavailable hardware without opening the WSL disk. Use
 # the normal LFS mounts for verification and unrelated build steps.
+# The shell configuration needs only character devices and a terminal.
+# Give its login probes a private /dev as well as a clean environment.
 private_devices=false
+shell_options=(--login)
+case $target_script in
+    /.wisteria-step/verify-chapter9.sh)
+        [[ $read_only == true ]] || fail 'Chapter 9 verification requires a read-only target.'
+        private_devices=true
+        shell_options=(--noprofile --norc) ;;
+    /.wisteria-step/locale.sh|/.wisteria-step/inputrc.sh|/.wisteria-step/etcshells.sh|/.wisteria-step/verify-shell.sh|/.wisteria-step/release.sh)
+        private_devices=true
+        shell_options=(--noprofile --norc) ;;
+esac
 if [[ $target_script == /.wisteria-step/run-system-build-step.sh ]]; then
     case ${1:-} in
         08-61-coreutils|08-77-systemd|08-81-util-linux|08-82-e2fsprogs)
@@ -251,6 +321,7 @@ fi
 # refer to the target. There are no cross-compiler variables or /tools/bin
 # on PATH. TERM=dumb suits a noninteractive build; both job-count variables
 # follow the selected parallelism and are used by later package scripts.
+# Only the verifier's deliberate login shells should read the new profile.
 printf 'Entering chroot for %s.\n' "$target_script"
 (
     # Keep the inherited workspace lock in the trusted chroot processes as
@@ -260,7 +331,7 @@ printf 'Entering chroot for %s.\n' "$target_script"
     exec /usr/sbin/chroot "$lfs_root" /usr/bin/env -i \
         HOME=/root TERM=dumb PS1='(lfs chroot) \u:\w\$ ' PATH=/usr/bin:/usr/sbin \
         MAKEFLAGS="-j$jobs" TESTSUITEFLAGS="-j$jobs" \
-        /bin/bash --login -- "$target_script" "$@"
+        /bin/bash "${shell_options[@]}" -- "$target_script" "$@"
 ) &
 # Bash reacts promptly to a signal while waiting on a background job. The
 # worker remains alive to perform cleanup and reports the recipe's status.

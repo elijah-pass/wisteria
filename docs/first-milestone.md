@@ -279,14 +279,31 @@ Chapter 9.
 
 ### 5. Configure and verify the chroot (chapters 9–11)
 
-Review Chapter 9 section by section. Apply filesystem-local settings
-useful in the chroot, such as the locale and shell configuration, and
-record which settings depend on booting a separate system. Write the
-release metadata from Chapter 11.1. The proposed boot adaptation is to
-use the WSL2 kernel and defer Chapter 10's boot filesystem table, kernel
-image, and GRUB deployment, along with Chapter 11's reboot. The Linux API
-headers in Chapter 5 and the GRUB package in Chapter 8 are part of the
-userspace build plan. [LFS book][book] · [LFS release metadata][release]
+The first [Chapter 9 configuration step](configure-system.md) implements
+§§9.7–9.9. It selects `en_US.UTF-8` by default and `C.UTF-8` for
+`TERM=linux`, installs the book's Readline settings and lists
+`/bin/sh` and `/bin/bash` as login shells. The four files share a
+rolling checkpoint. On `build-001`, recovery restored the target after
+an interruption between the locale and Readline recipes. Both login
+shells, all 12 Readline bindings and a healthy rerun passed.
+
+The [final Chapter 9 checks](configure-system.md#verify-chapter-9) passed
+on `build-001`. The target and all five receipts matched their pre-run
+fingerprints. The checks cover local name
+resolution, the Chapter 7 hostname alias, UTC, systemd defaults and
+shell behavior. The [boot decisions](configure-system.md#decisions-deferred-until-boot)
+defer hardware and service configuration. WSL2 supplies the kernel, so
+Chapter 10's boot filesystem table, kernel image and GRUB deployment
+and Chapter 11's reboot await boot testing. The Linux API headers in
+Chapter 5 and the GRUB package in Chapter 8 are part of the userspace
+build plan. [LFS book][book]
+
+The [§11.1 release metadata step](release-metadata.md) passed on
+`build-001`. It records LFS 13.1-systemd in three files and uses
+`wisteria` for both codename fields. Recovery restored the Chapter 8
+placeholder after a partial installation. A healthy rerun verified all
+three files without rewriting them. Use the same codename for both
+acceptance builds. [LFS release metadata][release]
 
 ## What counts as done?
 

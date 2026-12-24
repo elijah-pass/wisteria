@@ -115,3 +115,17 @@ ID. The healthy rerun verified all 80 packages. [Phase 8 results](docs/build-sys
 confirm that rollback restored the pre-cleanup tree and final cleanup
 preserved the installed debugging symbols. Section 4 is ready for
 Chapter 9.
+
+Section 5 starts with [locale and shell configuration](docs/configure-system.md).
+The §§9.7–9.9 checks and checkpoint recovery passed on `build-001`.
+The [final Chapter 9 checks](docs/configure-system.md#verify-chapter-9)
+passed on `build-001`. To repeat them from PowerShell at the repository root,
+run `.\bootstrap\verify-chapter9.ps1 -BuildName build-001`.
+
+The [§11.1 release metadata step](docs/release-metadata.md) passed on
+`build-001` with codename `wisteria`, including checkpoint recovery and
+a healthy rerun. To repeat the checks, run this from the repository root.
+
+```powershell
+.\bootstrap\set-release.ps1 -BuildName build-001 -Codename wisteria
+```

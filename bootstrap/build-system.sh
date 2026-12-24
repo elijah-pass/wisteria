@@ -7,27 +7,40 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 umask 022
 
 fail() {
-    printf 'Section 4: %s\n' "$*" >&2
+    printf 'Section %s: %s\n' "${section_number:-4}" "$*" >&2
     exit 1
 }
 
-[[ $# == 2 || $# == 3 ]] || fail 'Usage: build-system.sh BUILD_NAME JOBS [THROUGH_STEP | --finalize | --restore-bootstrap]'
+[[ $# -ge 2 && $# -le 4 ]] || fail 'Usage: build-system.sh BUILD_NAME JOBS [THROUGH_STEP | --finalize | --restore-bootstrap | --configure-shell | --verify-chapter9 | --set-release CODENAME]'
 build_name=$1
 jobs=$2
 mode=build
 through=${3:-}
-if [[ $through == --restore-bootstrap ]]; then
+if [[ $through == --set-release ]]; then
+    [[ $# == 4 && $4 =~ ^[a-z][a-z0-9-]{0,31}$ ]] || fail 'Expected a lowercase release codename of 1–32 characters.'
+    mode=set-release
+    codename=$4
+    through=''
+elif (( $# == 4 )); then
+    fail 'Only --set-release takes an additional argument.'
+elif [[ $through == --restore-bootstrap ]]; then
     mode=restore
     through=''
 elif [[ $through == --finalize ]]; then
     mode=finalize
+    through=''
+elif [[ $through == --configure-shell ]]; then
+    mode=configure
+    through=''
+elif [[ $through == --verify-chapter9 ]]; then
+    mode=verify-chapter9
     through=''
 elif (( $# == 3 )); then
     [[ $through =~ ^08-(0[3-9]|[1-7][0-9]|8[0-2])-[a-z0-9][a-z0-9+-]*$ ]] || fail 'Invalid Through step.'
 fi
 [[ $build_name =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]] || fail 'Invalid build name.'
 [[ $jobs =~ ^(0|[1-9][0-9]{0,9})$ && $jobs -le 2147483647 ]] || fail 'Invalid job count.'
-[[ $EUID == 0 && ${WSL_DISTRO_NAME:-} == WisteriaBuild ]] || fail 'Run using the Windows Section 4 launcher in WisteriaBuild.'
+[[ $EUID == 0 && ${WSL_DISTRO_NAME:-} == WisteriaBuild ]] || fail 'Run using the Windows launcher in WisteriaBuild.'
 source /etc/os-release
 [[ ${ID:-} == debian && ${VERSION_ID:-} == 13 && ${VERSION_CODENAME:-} == trixie &&
     $(dpkg --print-architecture) == amd64 && $(uname -m) == x86_64 ]] ||
@@ -81,6 +94,14 @@ file_digest() {
 # archive and its historical receipt. A failed restore may leave rootfs
 # temporarily missing, so validate the parent before checking rootfs.
 checkpoint_section=section4
+# The cleanup receipt fingerprints this helper. Load the original Chapter 8
+# inventory check before selecting the separate Chapter 9 checkpoint paths.
+source "$symbols_script"
+if [[ $mode == configure || $mode == verify-chapter9 || $mode == set-release ]]; then
+    checkpoint_section=section5
+    logs_dir=$build_dir/logs/section5
+fi
+section_number=${checkpoint_section#section}
 source "$script_dir/section2-checkpoint.sh"
 source "$script_dir/verify-temporary-system.sh"
 for directory in /var /var/lib /var/lib/wisteria-bootstrap "$workspace" "$workspace/cache" "$cache_dir" "$workspace/builds" "$build_dir"; do
@@ -110,6 +131,9 @@ shopt -s nullglob dotglob
 for entry in "$build_dir"/*; do
     case ${entry##*/} in
         rootfs|logs|section1.state|section2.state|section3.state|section3-ready.tar.xz|section4.state|.section4.state.tmp|section4-checkpoint.tar|.section4-checkpoint.tar.tmp|.section4-restore|.section4-dirty) ;;
+        section5.state|.section5.state.tmp|section5-checkpoint.tar|.section5-checkpoint.tar.tmp|.section5-restore|.section5-dirty|section5-release.state|.section5-release.state.tmp)
+            [[ $checkpoint_section == section5 ]] || fail 'This build has entered Section 5. Resume with configure-system.ps1.'
+            ;;
         *) fail "Unexpected entry in build directory: $entry" ;;
     esac
 done
@@ -119,8 +143,7 @@ done
 # the live target has evolved, so only the original handoff and explicit
 # reset compare it against the permanent temporary-system archive.
 source "$script_dir/section4-handoff.sh"
-source "$script_dir/section4-reset.sh"
-source "$symbols_script"
+if [[ $mode == restore ]]; then source "$script_dir/section4-reset.sh"; fi
 
 # Phase 7 completes the package list. Chapter 8 cleanup is a separate
 # operation, so the ordered package receipt ends with E2fsprogs.
@@ -347,25 +370,36 @@ else
     done
 fi
 
+if [[ $checkpoint_section == section5 ]]; then
+    [[ $stage == ready && $completed == "$implemented_steps" ]] ||
+        fail 'Complete Chapter 8 and run finish-system.ps1 before starting Section 5.'
+    for entry in "$state_tmp" "$build_dir/section4-checkpoint.tar" "$build_dir/.section4-checkpoint.tar.tmp" \
+        "$build_dir/.section4-restore" "$build_dir/.section4-dirty"; do
+        if exists "$entry"; then fail "Unfinished Chapter 8 operation: $entry"; fi
+    done
+fi
 if [[ $mode == finalize && $completed != "$implemented_steps" ]]; then
     fail 'Complete all 80 Chapter 8 packages before running finish-system.ps1.'
 fi
 
 if ! exists "$logs_dir"; then mkdir -m 0755 -- "$logs_dir"; fi
 checkpoint_require_directory "$logs_dir" 755
-stage_log=$(mktemp "$logs_dir/section4.XXXXXXXX.log")
+stage_log=$(mktemp "$logs_dir/$checkpoint_section.XXXXXXXX.log")
 note() { printf '%s\n' "$*" | tee -a -- "$stage_log"; }
 finish_stage_log() {
     local status=$?
     if (( status != 0 )); then
-        printf 'Section 4 stopped (exit %d). See stage log: %s\n' "$status" "$stage_log" | tee -a -- "$stage_log" >&2 || true
+        printf 'Section %s stopped (exit %d). See stage log: %s\n' "$section_number" "$status" "$stage_log" | tee -a -- "$stage_log" >&2 || true
     fi
 }
 trap finish_stage_log EXIT
-note "Section 4: $build_name; target: $LFS; operation: $mode"
+note "Section $section_number: $build_name; target: $LFS; operation: $mode"
 note "Stage log: $stage_log"
 
-/bin/bash --noprofile --norc "$script_dir/setup-host.sh" "$snapshot" "$script_dir/check-host.sh" 2>&1 | tee -a -- "$stage_log"
+# Verification uses the existing ready host and never invokes provisioning.
+if [[ $checkpoint_section == section4 || $mode == configure ]]; then
+    /bin/bash --noprofile --norc "$script_dir/setup-host.sh" "$snapshot" "$script_dir/check-host.sh" 2>&1 | tee -a -- "$stage_log"
+fi
 if [[ $jobs == 0 ]]; then jobs=$(nproc); fi
 [[ $jobs =~ ^[1-9][0-9]{0,9}$ && $jobs -le 2147483647 ]] || fail 'Could not select the build job count.'
 
@@ -582,6 +616,12 @@ collect_test_results() {
     printf 'Preserved test results: %s\n' "$destination/test-results"
 }
 
+if [[ $checkpoint_section == section5 ]]; then
+    # Keep the lock and all validated handoff inputs. Never enter the
+    # Chapter 8 code that publishes its receipt or discards its checkpoint.
+    source "$script_dir/section5-shell.sh"
+    exit 0
+fi
 if [[ $mode == restore ]]; then
     # Restoring Chapter 7 is distinct from an ordinary package retry. Save
     # any detailed test evidence, then archive the current receipt before

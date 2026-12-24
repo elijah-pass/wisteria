@@ -9,7 +9,7 @@
 # paths and make it read-only so no later operation can redirect cleanup.
 checkpoint_section=${checkpoint_section:-section2}
 case $checkpoint_section in
-    section2|section3|section4) ;;
+    section2|section3|section4|section5) ;;
     *) printf 'Invalid checkpoint section: %s\n' "$checkpoint_section" >&2; exit 1 ;;
 esac
 readonly checkpoint_section

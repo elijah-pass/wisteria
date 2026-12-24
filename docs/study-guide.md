@@ -45,7 +45,9 @@ mpdecimal recovery restored the first 50 packages and a healthy rerun
 verified all 57. Phase 6 installed and verified the next 15 packages
 through Vim. Phase 7 installed the final eight Chapter 8 packages.
 The full rerun verified all 80. Phase 8 completed cleanup and verified
-rollback and symbol retention. Section 5 is planned.
+rollback and symbol retention. Section 5 begins with §§9.7–9.9.
+Both login shells, the Readline checks, checkpoint recovery and a healthy
+rerun passed on `build-001`.
 
 ## Getting oriented
 
@@ -1458,25 +1460,90 @@ the final compiler, linker, libraries and other packages work together?
 
 ## Section 5 — Configuring and verifying the system (Chapters 9–11)
 
-**Status:** Planned.
+**Status:** Locale and shell configuration verified on `build-001`.
+The final Chapter 9 checks passed on `build-001`. The target and receipts
+matched their pre-run fingerprints.
+Chapter 10 is deferred until boot testing. Chapter 11.1 passed on
+`build-001` with codename `wisteria`. The recovery drill and healthy
+rerun verified all three release files.
 
 These chapters turn the installed packages into a configured Linux system.
 Read them with the first milestone's WSL2 chroot goal in mind.
 
-1. [Chapter 9 — System Configuration][chapter9]. Review each subsection
-   to understand configuration of networking, devices, the clock and
-   console, locale, shell behavior, and systemd. Pay particular attention
-   to [locale][locale], [inputrc][inputrc], and [shells][shells], which
-   affect the userspace experience inside the chroot.
-2. [Chapter 10 — Making the LFS System Bootable][chapter10]. Read
+### First pass through Chapter 9
+
+Start with the [configuration walkthrough](configure-system.md), then
+follow the three recipes in book order.
+
+1. Read [§9.7][locale] alongside [locale.sh](../profiles/lfs-13.1-systemd/chapter09/locale.sh).
+   Chapter 8 installed the locale data. Here we choose which data to use.
+   Trace how `/etc/profile` clears inherited overrides, reads `LANG` from
+   `/etc/locale.conf` and exports it to programs started by the shell.
+   Follow the `TERM=linux` branch to see why the console gets `C.UTF-8`.
+2. Read [§9.8][inputrc] alongside [inputrc.sh](../profiles/lfs-13.1-systemd/chapter09/inputrc.sh).
+   Pick an escape sequence such as `\e[3~` and follow it to the
+   `delete-char` action. Readline interprets the bytes sent by the terminal.
+3. Read [§9.9][shells] alongside [etcshells.sh](../profiles/lfs-13.1-systemd/chapter09/etcshells.sh).
+   Compare the two allowed login paths with the merged `/usr` links from
+   Chapter 7. Both paths resolve to the installed Bash executable.
+
+Read [verify-shell.sh](../profiles/lfs-13.1-systemd/chapter09/verify-shell.sh)
+to see how a fresh login tests the locale and an interactive Bash tests
+Readline. Then trace [section5-shell.sh](../bootstrap/section5-shell.sh)
+from the active checkpoint through the final receipt.
+
+**Learning checkpoint**
+
+Why would an inherited `LC_ALL=C` override `LANG=en_US.UTF-8`?
+Why does the verifier use an empty home directory and start a separate
+interactive shell to inspect the key bindings?
+
+### Closing Chapter 9
+
+Read the [Chapter 9 introduction][chapter9], then follow the pinned
+sections in the [boot decisions](configure-system.md#decisions-deferred-until-boot).
+Compare the offline chroot with the booted system described in the book.
+Chapter 7 put the build host's name in `/etc/hosts`. Chapter 8 installed
+UTC timezone data and systemd service presets. The final checks verify
+those choices alongside the Chapter 9 shell settings.
+
+Trace [verify-chapter9.ps1](../bootstrap/verify-chapter9.ps1) through
+the [system runner](../bootstrap/build-system.sh) and
+[chroot launcher](../bootstrap/run-in-chroot.sh). Follow the temporary
+overlay into [verify-chapter9.sh](../profiles/lfs-13.1-systemd/chapter09/verify-chapter9.sh).
+Its memory-backed writable layer lets the shell verifier use a temporary
+home while the underlying target stays intact.
+
+**Learning checkpoint**
+
+Why can `localhost` resolve without a DNS server? What can an offline
+service preset tell you about a future boot? Where do the verifier's
+temporary files go when the private mount namespace ends?
+
+### Continuing through Chapters 10–11
+
+1. [Chapter 10 — Making the LFS System Bootable][chapter10]. Read
    [fstab][fstab], [building the kernel][kernel], and [GRUB setup][grub]
    to understand what a separately bootable system requires. The initial
-   milestone's proposed adaptation defers the separate boot filesystem
+   milestone defers the separate boot filesystem
    table, kernel image, bootloader deployment and reboot until boot
    testing becomes part of the project.
-3. [§11.1 The End][end] describes release metadata. The remaining
-   Chapter 11 sections cover rebooting and further work with a completed
-   LFS system.
+2. Read [§11.1 The End][end] and the [release metadata walkthrough](release-metadata.md).
+   Compare the single `NAME` line written by [systemd.sh](../profiles/lfs-13.1-systemd/chapter08/systemd.sh)
+   with the complete identity in [release.sh](../profiles/lfs-13.1-systemd/chapter11/release.sh).
+   Find the two codename fields and see how all three files record `13.1-systemd`.
+3. Follow [set-release.ps1](../bootstrap/set-release.ps1) into
+   [build-system.sh](../bootstrap/build-system.sh) and
+   [section5-release.sh](../bootstrap/section5-release.sh). Trace the
+   Chapter 9 checks, the checkpoint and the separate release receipt.
+   Then follow the verification path for an already completed build.
+
+**Learning checkpoint:** Which fields identify the upstream release?
+Which two carry the codename you chose? What would a retry restore if
+the process stopped after replacing `/etc/os-release`?
+
+The remaining Chapter 11 sections cover rebooting and further work with
+a completed LFS system.
 
 The milestone's proposed end-to-end acceptance check is to perform two
 clean builds from the same pinned inputs, enter each completed chroot, and

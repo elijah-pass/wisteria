@@ -1,11 +1,11 @@
 #!/bin/bash
-# Sourced by the Section 4 runner after it acquires the workspace lock.
+# Sourced by the Section 4 and 5 runner after it acquires the workspace lock.
 # Verify the precise Section 3 handoff without invoking any earlier build
 # command. Once Chapter 8 replaces temporary tools, their receipts describe
 # historical progress and their old runtime checks no longer apply.
-[[ ${BASH_SOURCE[0]} != "$0" && ${checkpoint_section:-} == section4 &&
+[[ ${BASH_SOURCE[0]} != "$0" && ( ${checkpoint_section:-} == section4 || ${checkpoint_section:-} == section5 ) &&
     ${release:-} == 13.1-systemd ]] || {
-    printf '%s\n' 'Source the pinned Chapter 8 handoff from the Section 4 runner.' >&2
+    printf '%s\n' 'Source the pinned Chapter 8 handoff from the system runner.' >&2
     exit 1
 }
 

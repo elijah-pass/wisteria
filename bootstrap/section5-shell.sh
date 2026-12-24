@@ -1,7 +1,8 @@
 #!/bin/bash
 # LFS 13.1-systemd Chapter 9 and the handoff to §11.1. The locked runner
 # has checked the Chapter 8 receipt, its recipe hashes and the Chapter 7 backup.
-[[ ${BASH_SOURCE[0]} != "$0" && ( ${mode:-} == configure || ${mode:-} == verify-chapter9 || ${mode:-} == set-release ) &&
+[[ ${BASH_SOURCE[0]} != "$0" && ( ${mode:-} == configure || ${mode:-} == verify-chapter9 ||
+    ${mode:-} == set-release || ${mode:-} == acceptance ) &&
     ${checkpoint_section:-} == section5 &&
     ${stage:-} == ready && ${release:-} == 13.1-systemd ]] || {
     printf '%s\n' 'Use configure-system.ps1 after completing Chapter 8.' >&2
@@ -142,13 +143,14 @@ if [[ $mode != configure ]] || exists "$release_state"; then
     [[ $shell_stage == ready ]] || fail 'Run configure-system.ps1 before continuing Section 5.'
     receipt_hash=$(file_digest "$shell_state")
 fi
-if [[ $mode == verify-chapter9 ]]; then
+if [[ $mode == verify-chapter9 || $mode == acceptance ]]; then
     # A check must never repair, discard or finish a pending transaction.
     for entry in "$shell_tmp" "$build_dir/section5-checkpoint.tar" "$build_dir/.section5-checkpoint.tar.tmp" \
         "$build_dir/.section5-restore" "$build_dir/.section5-dirty" "$staged_scripts"; do
         if exists "$entry"; then fail "Unfinished Section 5 operation: $entry"; fi
     done
-elif [[ $mode == set-release ]]; then
+fi
+if [[ $mode == set-release || $mode == acceptance ]]; then
     if exists "$shell_tmp"; then fail 'Finish the shell configuration before installing release metadata.'; fi
     source "$script_dir/section5-release.sh"
     prepare_release
@@ -160,7 +162,23 @@ if [[ $shell_stage == ready ]]; then
     [[ ${receipt[5]} == "files-sha256=$(shell_files_digest)" ]] || fail 'The installed shell configuration changed.'
     if [[ $mode != configure ]]; then
         verify_chapter9
-        if [[ $mode == set-release ]]; then finish_release; fi
+        if [[ $mode == set-release || $mode == acceptance ]]; then finish_release; fi
+        if [[ $mode == acceptance ]]; then
+            # Verify the finished target under the same lock as Chapter 9
+            # and §11.1. Only the temporary overlay can receive probe files.
+            source "$script_dir/acceptance-inputs.sh"
+            check_acceptance_inputs
+            cat "$build_dir/logs/acceptance-inputs" | tee -a -- "$stage_log"
+            probe=$profile_dir/acceptance/probe.sh
+            probe_hash=$(file_digest "$probe")
+            /bin/bash --noprofile --norc "$script_dir/run-in-chroot.sh" "$build_name" "$jobs" "$workspace_lock" \
+                /.wisteria-step/probe.sh --read-only "$probe_hash" 2>&1 | tee -a -- "$stage_log"
+            checkpoint_validate_context
+            if exists "$staged_scripts"; then fail 'Unexpected staging directory after the probe.'; fi
+            [[ $(file_digest "$probe") == "$probe_hash" ]] || fail 'The acceptance probe changed during execution.'
+            check_acceptance_inputs
+            note "Verified acceptance for $build_name."
+        fi
         return 0
     fi
     # A killed verifier can leave its staged copy and temporary home.

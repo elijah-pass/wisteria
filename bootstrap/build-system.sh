@@ -11,18 +11,25 @@ fail() {
     exit 1
 }
 
-[[ $# -ge 2 && $# -le 4 ]] || fail 'Usage: build-system.sh BUILD_NAME JOBS [THROUGH_STEP | --finalize | --restore-bootstrap | --configure-shell | --verify-chapter9 | --set-release CODENAME]'
+[[ $# -ge 2 && $# -le 4 ]] || fail 'Usage: build-system.sh BUILD_NAME JOBS [THROUGH_STEP | --finalize | --restore-bootstrap | --configure-shell | --verify-chapter9 | --set-release CODENAME | --acceptance COMMIT]'
 build_name=$1
 jobs=$2
 mode=build
 through=${3:-}
-if [[ $through == --set-release ]]; then
+if [[ $through == --acceptance ]]; then
+    [[ $# == 4 && $4 =~ ^[0-9a-f]{40}$ && ( $build_name == build-004 || $build_name == build-005 ) ]] ||
+        fail 'Expected a milestone build name and its pinned Git commit.'
+    mode=acceptance
+    acceptance_commit=$4
+    codename=wisteria
+    through=''
+elif [[ $through == --set-release ]]; then
     [[ $# == 4 && $4 =~ ^[a-z][a-z0-9-]{0,31}$ ]] || fail 'Expected a lowercase release codename of 1–32 characters.'
     mode=set-release
     codename=$4
     through=''
 elif (( $# == 4 )); then
-    fail 'Only --set-release takes an additional argument.'
+    fail 'Only --set-release and --acceptance take an additional argument.'
 elif [[ $through == --restore-bootstrap ]]; then
     mode=restore
     through=''
@@ -97,7 +104,7 @@ checkpoint_section=section4
 # The cleanup receipt fingerprints this helper. Load the original Chapter 8
 # inventory check before selecting the separate Chapter 9 checkpoint paths.
 source "$symbols_script"
-if [[ $mode == configure || $mode == verify-chapter9 || $mode == set-release ]]; then
+if [[ $mode == configure || $mode == verify-chapter9 || $mode == set-release || $mode == acceptance ]]; then
     checkpoint_section=section5
     logs_dir=$build_dir/logs/section5
 fi
@@ -384,7 +391,9 @@ fi
 
 if ! exists "$logs_dir"; then mkdir -m 0755 -- "$logs_dir"; fi
 checkpoint_require_directory "$logs_dir" 755
-stage_log=$(mktemp "$logs_dir/$checkpoint_section.XXXXXXXX.log")
+log_prefix=$checkpoint_section
+if [[ $mode == acceptance ]]; then log_prefix=acceptance; fi
+stage_log=$(mktemp "$logs_dir/$log_prefix.XXXXXXXX.log")
 note() { printf '%s\n' "$*" | tee -a -- "$stage_log"; }
 finish_stage_log() {
     local status=$?

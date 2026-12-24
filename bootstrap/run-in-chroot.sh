@@ -28,7 +28,7 @@ shift 4
 [[ $jobs =~ ^(0|[1-9][0-9]{0,9})$ && $jobs -le 2147483647 ]] || fail 'Invalid job count.'
 [[ $target_script =~ ^/\.wisteria-step/[A-Za-z0-9][A-Za-z0-9._+-]*\.sh$ ]] ||
     fail 'Expected a staged script within /.wisteria-step.'
-# Only the Chapter 9 checks and the Chapter 11 verifier can request a
+# Only the Chapter 9 checks, Chapter 11 verifier and acceptance probe can request a
 # disposable view. The locked runner supplies the expected script digest.
 read_only=false
 if [[ ${1:-} == --read-only ]]; then
@@ -37,6 +37,9 @@ if [[ ${1:-} == --read-only ]]; then
         /.wisteria-step/verify-shell.sh|/.wisteria-step/verify-chapter9.sh)
             [[ $# == 2 ]] || fail 'Unexpected Chapter 9 verification arguments.'
             verifier_chapter=chapter09 ;;
+        /.wisteria-step/probe.sh)
+            [[ $# == 2 ]] || fail 'Unexpected acceptance probe arguments.'
+            verifier_chapter=acceptance ;;
         /.wisteria-step/release.sh)
             [[ $# == 4 && $3 == --verify && $4 =~ ^[a-z][a-z0-9-]{0,31}$ ]] ||
                 fail 'Expected a Chapter 11 verification and codename.'
@@ -235,8 +238,8 @@ fi
 private_devices=false
 shell_options=(--login)
 case $target_script in
-    /.wisteria-step/verify-chapter9.sh)
-        [[ $read_only == true ]] || fail 'Chapter 9 verification requires a read-only target.'
+    /.wisteria-step/verify-chapter9.sh|/.wisteria-step/probe.sh)
+        [[ $read_only == true ]] || fail 'Verification requires a read-only target.'
         private_devices=true
         shell_options=(--noprofile --norc) ;;
     /.wisteria-step/locale.sh|/.wisteria-step/inputrc.sh|/.wisteria-step/etcshells.sh|/.wisteria-step/verify-shell.sh|/.wisteria-step/release.sh)

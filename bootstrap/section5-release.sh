@@ -1,7 +1,7 @@
 #!/bin/bash
 # LFS 13.1-systemd §11.1. The Section 5 runner calls prepare_release
 # before probing rootfs and finish_release after fresh Chapter 9 checks.
-[[ ${BASH_SOURCE[0]} != "$0" && ${mode:-} == set-release && ${checkpoint_section:-} == section5 &&
+[[ ${BASH_SOURCE[0]} != "$0" && ( ${mode:-} == set-release || ${mode:-} == acceptance ) && ${checkpoint_section:-} == section5 &&
     ${shell_stage:-} == ready && ${release:-} == 13.1-systemd && ${codename:-} =~ ^[a-z][a-z0-9-]{0,31}$ ]] || {
     printf '%s\n' 'Use set-release.ps1 after completing Chapter 9.' >&2
     exit 1
@@ -21,6 +21,12 @@ publish_release_state() {
 }
 
 prepare_release() {
+    # Acceptance may only read a completed release. It cannot trigger
+    # recovery, install missing files or discard an active checkpoint.
+    if [[ $mode == acceptance ]]; then
+        checkpoint_require_file "$release_state"
+        [[ $(head -n 1 -- "$release_state") == stage=ready ]] || fail 'Acceptance requires completed release metadata.'
+    fi
     if exists "$release_tmp"; then checkpoint_require_file "$release_tmp"; fi
     if ! exists "$release_state"; then return 0; fi
     checkpoint_require_file "$release_state"
@@ -97,6 +103,6 @@ finish_release() {
         sync -f -- "$LFS"
         publish_release_state ready none "$digest"
     fi
-    checkpoint_discard
+    if [[ $mode == set-release ]]; then checkpoint_discard; fi
     note "Verified §11.1 for $build_name. Release metadata SHA-256: $digest"
 }

@@ -1545,14 +1545,31 @@ the process stopped after replacing `/etc/os-release`?
 The remaining Chapter 11 sections cover rebooting and further work with
 a completed LFS system.
 
-The milestone's proposed end-to-end acceptance check is to perform two
-clean builds from the same pinned inputs, enter each completed chroot, and
-compile and run a dynamically linked C program using its final toolchain.
+## First milestone acceptance
 
-**Learning checkpoint:** What components make up a usable Linux userspace,
-and what additional components and configuration are needed to boot a
-standalone distribution? What does creating and running a dynamically
-linked C executable inside our chroot demonstrate?
+The driver is implemented. The two clean builds and their comparison
+are pending. Read the [acceptance guide](acceptance.md) for the
+PowerShell commands and report location.
+
+1. Revisit [LFS build stages][stages] and [entering chroot][chroot].
+   Follow [verify-milestone.ps1](../bootstrap/verify-milestone.ps1)
+   through the existing launchers. Find where the driver pins the
+   inputs and where each fresh target gets its own build records. Use
+   the [host setup guide](build-host.md) to interpret the host inventory.
+2. Trace [verify-milestone.sh](../bootstrap/verify-milestone.sh)
+   through the [chroot launcher](../bootstrap/run-in-chroot.sh) to the
+   [acceptance probe](../profiles/lfs-13.1-systemd/acceptance/probe.sh).
+   Follow the program from C source to its ELF interpreter, shared
+   library dependencies and runtime output. The overlay holds temporary
+   files in memory.
+3. Read [acceptance-evidence.py](../bootstrap/acceptance-evidence.py)
+   alongside the report after the runs. Compare the ordered recipe
+   records and test outcomes before investigating file differences.
+
+**Learning checkpoint:** What does running the linked executable prove
+that compiling it alone would leave open? Why can two working builds
+have different machine IDs? Which checks would you add to establish
+byte-for-byte reproducibility?
 
 [book]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/
 [lfs-how]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter01/how.html

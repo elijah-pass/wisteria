@@ -307,12 +307,16 @@ acceptance builds. [LFS release metadata][release]
 
 ## What counts as done?
 
-For the proposed acceptance check, run the build twice from empty target
-directories with the same pinned inputs and documented host setup. After
-each build, reenter the finished chroot, start its Bash, and compile and
-run a small dynamically linked C program with the installed toolchain.
-The logs should identify the stage, package, and test or command when a
-run fails.
+The [acceptance driver](acceptance.md) runs the full sequence twice
+from empty target directories using the same commit, host, job count
+and pinned inputs. It reenters each finished chroot, starts its Bash,
+and compiles and runs a dynamically linked C program with its final
+toolchain. The side-by-side report compares the build records, package
+tests, installed files and probe results. A failed stage should identify
+the affected build, package and test or command in its logs.
+
+Both acceptance builds are pending. `build-001` is the development
+reference. The two clean runs use `build-004` and `build-005`.
 
 ## Build runner
 

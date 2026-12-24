@@ -129,13 +129,32 @@ eight package fingerprints remain part of the receipt.
 
 LFS describes restoring this temporary system if later builds need to
 restart. Wisteria's retained archive and receipt supply the recovery point.
-The restoration workflow will be integrated with the Chapter 8 receipt
-and recovery procedure so that progress cannot refer to files replaced by
-a restore. It should verify the saved SHA-256, extract numeric ownership,
-permissions, ACLs and extended attributes into a clean validated sibling
-directory, and replace rootfs only after successful extraction. Earlier
-setup and package logs remain beside the target. Chapter 8 then enters a
-new chroot using the existing mount lifecycle. [LFS restore instructions][cleanup]
+The [Chapter 8 build runner](build-system.md) now includes an explicit
+reset operation coordinated with the `section4.state` receipt.
+
+```powershell
+.\bootstrap\restore-bootstrap.ps1 -BuildName build-001 -WhatIf
+.\bootstrap\restore-bootstrap.ps1 -BuildName build-001
+```
+
+The reset prompts for confirmation before discarding installed Chapter 8
+progress. It preserves the earlier receipts, permanent backup and external
+logs, and archives any existing Section 4 receipt before recording the
+pending reset. The runner verifies the saved SHA-256 and XZ integrity,
+extracts numeric ownership, permissions, ACLs and extended attributes into
+a clean validated sibling directory, verifies the extracted file set and
+source inputs, and replaces rootfs at its original location. Chapter 8 can
+restart with zero committed packages after successful restoration. For
+ordinary interrupted Chapter 8 builds, the package-level rolling checkpoint
+remains the recovery path. [LFS restore instructions][cleanup]
+
+The Chapter 8 reset command passed runtime validation on a disposable
+copy of `build-001` with Man-pages and Iana-Etc committed. The restored
+filesystem matched all 20,635 archive entries, all 94 release inputs
+passed checksum verification, and the saved Section 4 receipt retained
+both completed packages. The new receipt recorded zero completed packages,
+and the original build, historical receipts and permanent archive were
+preserved. The [Chapter 8 guide](build-system.md) records the evidence.
 
 ## Acceptance checks
 
@@ -240,10 +259,13 @@ and verification evidence.
 | `section3.bIJJqZZW.log` | Healthy ready-state rerun |
 | `07-15-restore-check.j3iah7vb.log` | Independent extraction and metadata verification |
 
-The temporary system and its permanent recovery point are now ready for
-Chapter 8. The restore exercise used a disposable sibling to validate the
-archive; the explicit Chapter 8 rollback operation will also coordinate
-its own future progress records. Interruptions during rolling checkpoint
-creation or restoration itself remain untested.
+The temporary system and its permanent recovery point supplied the
+Chapter 8 handoff. The initial restore exercise used a disposable sibling
+to validate the archive. The explicit Chapter 8 reset was later verified
+on a disposable copy with two committed packages, recovering the same
+temporary system and preserving both receipts. Phase 1 of Chapter 8 has
+since passed its build and recovery checks in `build-001`.
+Interruptions during rolling checkpoint creation or restoration itself
+remain untested.
 
 [cleanup]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter07/cleanup.html

@@ -189,8 +189,93 @@ Inside the chroot, build the final package set in order, including the
 final toolchain, systemd, and the GRUB package. Follow the book's testing
 and cleanup instructions. Capture a log for each package and distinguish
 expected failures named by the book from unexpected build or test
-failures. The systemd instructions give examples of tests that fail in
-the LFS chroot. [LFS build overview][overview] · [LFS systemd tests][systemd]
+failures. The Glibc, Binutils and GCC test suites provide critical
+toolchain evidence, and unexpected failures require review before the
+affected package is committed. The systemd instructions give examples of
+tests that fail in the LFS chroot. [LFS build overview][overview] ·
+[LFS systemd tests][systemd]
+
+Keep the existing private mount and PID namespace lifecycle and the
+uncompressed rolling checkpoint procedure. A separate `section4.state`
+records the immutable Section 3 receipt and backup fingerprints, complete
+ordered Chapter 8 plan, active checkpoint and completed package recipe
+fingerprints. The first run compares the untouched Chapter 7 target with
+its verified permanent backup. Later invocations verify the historical
+receipts and new Section 4 progress as packages advance the filesystem.
+
+Chapter 8 recovery has two explicit paths. Ordinary package failures
+restore the active rolling checkpoint and resume at that package. A
+confirmed [`restore-bootstrap.ps1`](../bootstrap/restore-bootstrap.ps1)
+operation restores the retained Chapter 7 archive and resets Chapter 8
+progress, preserving earlier receipts, the permanent backup and external
+build and test logs. The reset receipt is published before filesystem
+replacement so stale completion records cannot survive a restored target.
+
+Keep installed debugging symbols by omitting the book's optional stripping
+step in section 8.84. Use UTC for the baseline timezone and enable the
+optional loader configuration include directory during Glibc setup.
+The [Chapter 8 build guide](build-system.md) records the agreed phase
+boundaries and the verified first four phases.
+Phase 2 includes the book's optional Readline and Tcl documentation and
+its Ninja job-limit adaptation. The same selected job count also limits
+Meson's test workers during the temporary Pkgconf bootstrap. Phase 3
+runs the final GCC and Gawk suites using the temporary unprivileged
+`tester` account. For the chroot-only milestone, apply the Shadow account
+configuration and keep root password authentication locked. Defer the
+book's interactive root password selection until a login-enabled
+configuration is needed. The guide covers commands, test handling and
+acceptance checks, including the final toolchain suites, their reviewed
+test dispositions and the final native GCC hardening and LTO probes.
+Phase 4 replaces additional temporary utilities, installs the final Perl
+interpreter and its system-library bindings, and provides Autoconf and
+Automake for subsequent source builds. It includes the optional Ncurses
+and Expat documentation. The source-built baseline uses the wide-character
+Ncurses ABI with the book's compatibility links; the conditional legacy
+ABI 5 build is reserved for workloads requiring it. Bash's terminal-bound
+suite runs as `tester` using Expect. Shell replacement is followed by a
+fresh managed chroot session. Inetutils tests use private UTS and network
+namespaces for the hostname and interface operations. Perl and Automake
+tests honor the selected job count. The verified `build-001` prefix now
+contains 46 of 80 Chapter 8 package operations through Automake. The
+Gperf interruption exercise verified rollback of an installed package
+before commit, and the final rerun rechecked the full prefix.
+
+Phase 5 adds OpenSSL, Libelf, Libffi, SQLite, mpdecimal, the final
+Python interpreter and five Python packages through Meson. The final
+Python build uses the pinned OpenSSL 4 patch, system Expat, bundled
+pip and optional HTML documentation. The local wheel recipes use
+the installed backends and keep pip offline. Their shared build helper
+is part of each package fingerprint. On `build-001`, a controlled
+interruption after mpdecimal installation restored the 50-package
+checkpoint. The [Phase 5 results](build-system.md#observed-phase-5-validation)
+record the two documented Python network failures and the successful
+verification of all 57 installed packages.
+
+The [Phase 6 results](build-system.md#observed-phase-6-validation)
+cover the 15 installations through Vim, including GRUB for BIOS and
+x86-64 UEFI. The Coreutils suite ran with a private device directory.
+Recovery restored the 63-package checkpoint after a controlled Gzip
+interruption and the 71-package checkpoint after Vim's first test run.
+Vim passed with a private pseudo-terminal. The full rerun verified all
+72 packages. Vim's upstream installer strips its own binaries. The
+milestone skips the optional system-wide stripping pass in §8.84.
+
+The [Phase 7 results](build-system.md#observed-phase-7-validation)
+cover the final packages MarkupSafe, Jinja2, Systemd, D-Bus,
+Man-DB, Procps-ng, Util-linux and E2fsprogs. Systemd presets are applied
+offline in the target. The service and filesystem tests use private
+devices and namespaces. D-Bus recovery preserved the target machine
+ID and restored all 75 preceding packages. A healthy rerun verified
+all 80 installations.
+
+[Phase 8 finalization](build-system.md#observed-phase-8-validation)
+completed §8.85 on `build-001`. A controlled interruption restored
+the pre-cleanup files and tester account. The successful run removed
+the temporary tools and account, preserved the native binary inventory
+and reverified all 80 packages. The Section 4 receipt is ready for
+Chapter 9.
+[LFS Glibc configuration][glibc] ·
+[LFS Shadow configuration][shadow] · [LFS stripping][strip]
 
 ### 5. Configure and verify the chroot (chapters 9–11)
 
@@ -233,4 +318,7 @@ adaptation with its reason.
 [backup]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter07/cleanup.html
 [overview]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter01/how.html
 [systemd]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter08/systemd.html
+[glibc]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter08/glibc.html
+[shadow]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter08/shadow.html
+[strip]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter08/stripping.html
 [release]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter11/theend.html

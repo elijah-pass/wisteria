@@ -76,3 +76,42 @@ package-level recovery inside the prepared chroot.
 The [Chapter 7 finalization guide](docs/finish-bootstrap.md) covers cleanup,
 verification of the native toolchain without `/tools`, and the permanent
 compressed backup of the temporary system.
+
+The [system build guide](docs/build-system.md) covers all eight
+phases of Chapter 8, including the verified handoff from the Chapter 7
+backup, annotated package recipes, native checks and preserved test
+results. Section 4 Phases 1–3 are complete and verified in
+`build-001`, including the Glibc test suite, checkpoint recovery and the
+permanent backup reset on a disposable copy of the build. All 16 Phase 2
+packages from Zlib through Pkgconf passed their native checks and
+applicable tests, including the tools needed for testing the final
+compiler and linker. All 11 Phase 3 packages have been installed and
+verified, including final Binutils and GCC, their mathematical
+dependencies, and system security and account tools. The completed
+toolchain test suites and their reviewed failure dispositions are
+recorded alongside the MPC checkpoint recovery and the one-time guarded
+GCC continuation using its validated test evidence. Native verification
+confirmed the final compiler's default PIE and SSP hardening and working
+LTO. A healthy rerun verified all 30 committed Chapter 8 packages and
+preserved their completion records. Phase 4 installed and verified the
+next 16 packages from final Ncurses through Automake, including the shell,
+text tools, Perl and the GNU build-system tools. Recovery from a deliberate
+interruption after Gperf installation restored all 39 prior package records
+and preserved the test reports. A healthy rerun verified all 46 committed
+packages in `build-001` without rebuilding. Phase 5 installed 11 packages from
+OpenSSL through Meson, including final Python and local wheel builds.
+The mpdecimal rollback restored all 50 preceding packages. A healthy
+rerun verified 57 of 80 packages without rebuilding. The
+[Phase 5 results](docs/build-system.md#observed-phase-5-validation)
+document two Python network test failures in the isolated chroot.
+Phase 6 installed Kmod through Vim. The Gzip interruption restored
+the first 63 packages, and Vim's retry passed with a private terminal.
+The [Phase 6 results](docs/build-system.md#observed-phase-6-validation)
+include a healthy rerun of all 72 installed packages. The
+[Phase 7 results](docs/build-system.md#observed-phase-7-validation)
+cover the final eight packages through E2fsprogs. D-Bus recovery
+restored all 75 preceding packages and preserved the Systemd machine
+ID. The healthy rerun verified all 80 packages. [Phase 8 results](docs/build-system.md#observed-phase-8-validation)
+confirm that rollback restored the pre-cleanup tree and final cleanup
+preserved the installed debugging symbols. Section 4 is ready for
+Chapter 9.

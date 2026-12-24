@@ -168,17 +168,60 @@ mount_and_check() {
         fail "Expected $expected_type mounted at $path"
 }
 
-# Bind only the host's /dev mount (not its nested mounts). Device nodes are
-# shared with the running kernel; mount separate devpts, proc, sysfs and
-# tmpfs filesystems just as LFS §7.3 specifies.
-dev_type=$(findmnt -n -o FSTYPE -T /dev)
-mount_and_check "$lfs_root/dev" "$dev_type" -v --bind /dev "$lfs_root/dev"
+# These suites can inspect host devices or try to attach loop devices.
+# Limit the private /dev to character devices and terminals so upstream
+# tests can skip unavailable hardware without opening the WSL disk. Use
+# the normal LFS mounts for verification and unrelated build steps.
+private_devices=false
+if [[ $target_script == /.wisteria-step/run-system-build-step.sh ]]; then
+    case ${1:-} in
+        08-61-coreutils|08-77-systemd|08-81-util-linux|08-82-e2fsprogs)
+            private_devices=true ;;
+    esac
+    # The lsfd suite compares statx mount IDs with findmnt's view of
+    # /proc/self/mountinfo. A chroot directory alone has no visible root
+    # mount entry. Bind the validated target to itself in this namespace
+    # before mounting its children, so it is also unmounted last.
+    if [[ ${1:-} == 08-81-util-linux ]]; then
+        mount_and_check "$lfs_root" ext4 -v --bind "$lfs_root" "$lfs_root"
+    fi
+fi
+if [[ $private_devices == true ]]; then
+    mount_and_check "$lfs_root/dev" tmpfs -vt tmpfs -o mode=0755,nosuid tmpfs "$lfs_root/dev"
+    for device in null:1:3 zero:1:5 full:1:7 random:1:8 urandom:1:9 tty:5:0; do
+        IFS=: read -r name major minor <<< "$device"
+        mknod -m 0666 -- "$lfs_root/dev/$name" c "$major" "$minor"
+    done
+    mkdir -m 0755 -- "$lfs_root/dev/pts" "$lfs_root/dev/shm"
+    ln -s pts/ptmx "$lfs_root/dev/ptmx"
+    ln -s /proc/self/fd "$lfs_root/dev/fd"
+    for stream in stdin:0 stdout:1 stderr:2; do
+        ln -s "fd/${stream#*:}" "$lfs_root/dev/${stream%:*}"
+    done
+else
+    # LFS §7.3 binds only the host's /dev mount, excluding nested mounts.
+    dev_type=$(findmnt -n -o FSTYPE -T /dev)
+    mount_and_check "$lfs_root/dev" "$dev_type" -v --bind /dev "$lfs_root/dev"
+fi
 [[ -d $lfs_root/dev/pts && ! -L $lfs_root/dev/pts &&
     $(realpath -e -- "$lfs_root/dev/pts") == "$lfs_root/dev/pts" ]] ||
     fail 'The host /dev mount has no safe devpts mount point.'
-mount_and_check "$lfs_root/dev/pts" devpts -vt devpts devpts -o gid=5,mode=0620 "$lfs_root/dev/pts"
+devpts_options=gid=5,mode=0620
+if [[ $private_devices == true ]]; then
+    # Our private /dev/ptmx points at pts/ptmx. The devpts default mode
+    # there is 0000. Give tester access to this namespace's multiplexer
+    # while keeping individual terminals at mode 0620.
+    devpts_options+=,ptmxmode=0666
+fi
+mount_and_check "$lfs_root/dev/pts" devpts -vt devpts devpts -o "$devpts_options" "$lfs_root/dev/pts"
 mount_and_check "$lfs_root/proc" proc -vt proc proc "$lfs_root/proc"
-mount_and_check "$lfs_root/sys" sysfs -vt sysfs sysfs "$lfs_root/sys"
+# A mount namespace isolates mount operations, but sysfs still describes
+# the running kernel. Allow inspection only during device-sensitive builds.
+if [[ $private_devices == true ]]; then
+    mount_and_check "$lfs_root/sys" sysfs -vt sysfs -o ro sysfs "$lfs_root/sys"
+else
+    mount_and_check "$lfs_root/sys" sysfs -vt sysfs sysfs "$lfs_root/sys"
+fi
 mount_and_check "$lfs_root/run" tmpfs -vt tmpfs tmpfs "$lfs_root/run"
 
 # On hosts where /dev/shm is a link into /run, recreate its destination

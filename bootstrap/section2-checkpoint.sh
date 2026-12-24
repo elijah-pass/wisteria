@@ -1,15 +1,15 @@
 #!/bin/bash
-# Sourced by the Section 2 or Section 3 runner after it acquires the
+# Sourced by the Section 2, Section 3, or Section 4 runner after it acquires the
 # workspace lock. The runner supplies build_dir and LFS and keeps the
 # active step in its own receipt. A checkpoint is a full, uncompressed
 # archive of rootfs, including its independent copy of the verified sources.
 
-# Use the same recovery procedure at both stages, with distinct archive
+# Use the same recovery procedure at each stage, with distinct archive
 # and restore directory names. Validate the section before constructing
 # paths and make it read-only so no later operation can redirect cleanup.
 checkpoint_section=${checkpoint_section:-section2}
 case $checkpoint_section in
-    section2|section3) ;;
+    section2|section3|section4) ;;
     *) printf 'Invalid checkpoint section: %s\n' "$checkpoint_section" >&2; exit 1 ;;
 esac
 readonly checkpoint_section
@@ -147,25 +147,64 @@ checkpoint_create() {
 checkpoint_restore() {
     local archive=$build_dir/${checkpoint_section}-checkpoint.tar
     local temporary=$build_dir/.${checkpoint_section}-checkpoint.tar.tmp
-    local staging=$build_dir/.${checkpoint_section}-restore
-    local dirty=$build_dir/.${checkpoint_section}-dirty
-    local expected_digest=${1:-} actual_digest
+    local expected_digest=${1:-}
     [[ $# == 1 && $expected_digest =~ ^[0-9a-f]{64}$ ]] ||
         checkpoint_fail 'A valid active-step checkpoint digest is required for restoration.'
     checkpoint_validate_context
-    checkpoint_require_file "$archive"
     if checkpoint_exists "$temporary"; then
         checkpoint_fail 'Unexpected unpublished archive next to the active checkpoint.'
     fi
+    printf 'Restoring the pre-step checkpoint into a clean sibling directory.\n' >&2
+    checkpoint_restore_archive "$archive" "$expected_digest"
+    printf 'Checkpoint restoration complete at %s.\n' "$LFS" >&2
+}
+
+# The rolling checkpoint and the permanent Chapter 7 backup can use the
+# same staged directory replacement. Their callers supply the receipt's
+# verified archive fingerprint. The permanent backup is only accepted for
+# an explicit Section 4 reset, with additional checks of the extracted tree.
+checkpoint_restore_archive() {
+    local archive=${1:-} expected_digest=${2:-} verifier=${3:-} actual_digest
+    local staging=$build_dir/.${checkpoint_section}-restore
+    local dirty=$build_dir/.${checkpoint_section}-dirty
+    local compression=()
+    [[ ( $# == 2 || $# == 3 ) && $expected_digest =~ ^[0-9a-f]{64}$ ]] ||
+        checkpoint_fail 'A valid archive path and receipt digest are required for restoration.'
+    case $archive in
+        "$build_dir/${checkpoint_section}-checkpoint.tar")
+            [[ $# == 2 ]] || checkpoint_fail 'Unexpected rolling checkpoint verification argument.'
+            ;;
+        "$build_dir/section3-ready.tar.xz")
+            [[ $checkpoint_section == section4 && ${stage:-} == restoring-bootstrap &&
+                $verifier == verify_bootstrap_tree && $# == 3 ]] ||
+                checkpoint_fail 'The permanent backup requires a Section 4 reset and extracted-tree verification.'
+            compression=(--xz)
+            ;;
+        *) checkpoint_fail "Refusing to restore an unexpected archive: $archive" ;;
+    esac
+    checkpoint_validate_context
+    checkpoint_require_file "$archive"
     actual_digest=$(checkpoint_digest "$archive") || checkpoint_fail 'Could not fingerprint checkpoint.'
-    [[ $actual_digest == "$expected_digest" ]] || checkpoint_fail 'Checkpoint digest differs from the active-step receipt.'
+    if [[ $actual_digest != "$expected_digest" ]]; then
+        if (( ${#compression[@]} > 0 )); then
+            checkpoint_fail 'Permanent backup digest differs from the Section 3 ready receipt.'
+        fi
+        checkpoint_fail 'Checkpoint digest differs from the active-step receipt.'
+    fi
+    if (( ${#compression[@]} > 0 )); then
+        # Check the entire compressed stream before creating a replacement.
+        env -u XZ_DEFAULTS -u XZ_OPT /usr/bin/xz --test -- "$archive" ||
+            checkpoint_fail 'The permanent backup failed its XZ integrity check.'
+    fi
 
     # A prior restore may have stopped between the two directory renames.
-    # Validate both possible rootfs paths before doing any cleanup. At least
-    # one of them should still exist while the active checkpoint is retained.
+    # Validate both possible rootfs paths before doing any cleanup. For an
+    # ordinary rolling restore one of them must still exist. An explicitly
+    # recorded Section 4 reset may recover a missing rootfs directly from
+    # the separately verified permanent bootstrap backup.
     if checkpoint_exists "$LFS"; then
         checkpoint_require_directory "$LFS" 755
-    elif ! checkpoint_exists "$dirty"; then
+    elif ! checkpoint_exists "$dirty" && (( ${#compression[@]} == 0 )); then
         checkpoint_fail 'Both the target and its displaced restore tree are missing.'
     fi
     if checkpoint_exists "$dirty"; then
@@ -175,7 +214,6 @@ checkpoint_restore() {
         checkpoint_remove_tree "$staging"
     fi
 
-    printf 'Restoring the pre-step checkpoint into a clean sibling directory.\n' >&2
     mkdir -m 0700 -- "$staging" || checkpoint_fail 'Could not create restore staging directory.'
     checkpoint_require_directory "$staging" 700
     # Extract into the fresh sibling tree so an interrupted extraction cannot
@@ -183,13 +221,19 @@ checkpoint_restore() {
     # ownership, exact modes, ACLs, all recorded xattr namespaces, and mtimes.
     # Delay directory metadata until extraction completes to preserve their
     # archived timestamps and modes after creating the children.
-    if ! env -u TAR_OPTIONS tar --extract --file "$archive" --directory "$staging" \
+    if ! env -u TAR_OPTIONS -u XZ_DEFAULTS -u XZ_OPT tar --extract "${compression[@]}" --file "$archive" --directory "$staging" \
         --numeric-owner --same-owner --same-permissions --delay-directory-restore \
         --acls --xattrs --xattrs-include='*' >&2; then
         checkpoint_fail 'Checkpoint extraction failed. The archive remains available for another attempt.'
     fi
     checkpoint_validate_context
     checkpoint_require_directory "$staging" 755
+    if [[ -n $verifier ]]; then
+        # A reset validates the extracted temporary system against the
+        # permanent backup before displacing any existing rootfs. An error
+        # leaves the permanent archive and original filesystem available.
+        "$verifier" "$staging" || checkpoint_fail 'The extracted bootstrap verification failed.'
+    fi
     sync -f -- "$staging" || checkpoint_fail 'Could not flush restored files.'
 
     # Keep the failed rootfs as a sibling until its replacement is installed.
@@ -203,7 +247,11 @@ checkpoint_restore() {
         fi
         mv -T -- "$LFS" "$dirty" || checkpoint_fail 'Could not displace the interrupted target.'
     fi
-    checkpoint_require_directory "$dirty" 755
+    if checkpoint_exists "$dirty"; then
+        checkpoint_require_directory "$dirty" 755
+    elif (( ${#compression[@]} == 0 )); then
+        checkpoint_fail 'The displaced target is missing during checkpoint restoration.'
+    fi
     checkpoint_require_directory "$staging" 755
     mv -T -- "$staging" "$LFS" || checkpoint_fail 'Could not install the restored rootfs at its original path.'
     checkpoint_validate_context
@@ -212,9 +260,8 @@ checkpoint_restore() {
     # itself is interrupted, the active receipt still points at the complete
     # archive and the same restore procedure can be safely repeated.
     sync -f -- "$build_dir" || checkpoint_fail 'Could not flush the restored rootfs rename.'
-    checkpoint_remove_tree "$dirty"
+    if checkpoint_exists "$dirty"; then checkpoint_remove_tree "$dirty"; fi
     sync -f -- "$build_dir" || checkpoint_fail 'Could not flush restore cleanup.'
-    printf 'Checkpoint restoration complete at %s.\n' "$LFS" >&2
 }
 
 checkpoint_discard() {

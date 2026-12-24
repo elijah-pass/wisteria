@@ -97,6 +97,13 @@ case ,$mount_options, in
 esac
 checkpoint_require_directory "$build_dir/logs" 755
 
+# Chapter 8 changes the finalized temporary system. Its receipt (including
+# an interrupted initial publication or restoration) reserves the target
+# and permanent Chapter 7 archive for the new runner.
+if exists "$build_dir/section4.state" || exists "$build_dir/.section4.state.tmp"; then
+    fail 'This build has advanced to Section 4; use build-system.ps1 or restore-bootstrap.ps1.'
+fi
+
 # Only the two earlier completed receipts and the reserved Section 3 paths
 # are expected beside rootfs. A later stage or unrecognized state requires
 # its own runner. Never guess which directory to remove or overwrite.

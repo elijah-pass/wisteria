@@ -49,6 +49,8 @@ This structure is preliminary and may evolve as the project develops.
 Wisteria completed its [first milestone](docs/first-milestone.md) with
 two clean builds of LFS 13.1-systemd in a WSL2 chroot.
 
+For a relaxed hour of reading, start with
+[How Wisteria learned to build itself](docs/milestone-1-reader.md).
 The [Milestone 1 study guide](docs/study-guide-milestone-1.md) preserves
 the full walkthrough from host setup to acceptance. The
 [current study guide](docs/study-guide.md) picks up from that baseline.

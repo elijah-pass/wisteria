@@ -2,6 +2,11 @@
 
 ## Where to start
 
+For a self-contained hour of reading, start with
+[How Wisteria learned to build itself](milestone-1-reader.md).
+It follows the first build from the empty target through the two
+acceptance runs, then picks up the question of package ownership.
+
 The [Milestone 1 study guide](study-guide-milestone-1.md) is the frozen
 walkthrough of the LFS 13.1-systemd build, from host setup through the
 two clean acceptance runs. For the exact scripts and documentation that
@@ -26,12 +31,40 @@ The next milestone is open for discussion.
 3. Read the [decisions deferred until boot](configure-system.md#decisions-deferred-until-boot).
    Identify which responsibilities WSL2 handles when we enter the chroot.
 
+## Package management
+
+**Decision** — Build each package from source once per compatible target
+and install the resulting archive on each machine. The archive gives us
+the same tested files on every compatible system. The build recipe records
+how we produced them.
+
+**Proposed experiment** — Use GNU M4 1.4.21 to study ownership, installation
+and removal in disposable targets. The experiment is awaiting implementation.
+
+1. Read [LFS §8.2 on package management](https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter08/pkgmgt.html)
+   and [§8.14 on M4](https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter08/m4.html).
+   Follow [the native recipe](../profiles/lfs-13.1-systemd/chapter08/m4.sh)
+   through its test suite and final install. Consider how an empty staging
+   directory would let us see the files before they reach a target.
+2. Compare the staged paths with the existing M4 installation in
+   `build-004`. The executable, man page, three Info files and 27
+   translation catalogs are useful examples. The shared Info index
+   `/usr/share/info/dir` contains an M4 entry alongside other packages.
+   Record the entry separately from the files M4 owns.
+3. Follow [the existing M4 checks](../profiles/lfs-13.1-systemd/chapter08/verify-phase2.sh#L300)
+   and the [private chroot launcher](../bootstrap/run-in-chroot.sh).
+   Plan to install the same archive in two fresh disposable views, verify
+   the installed files and run the macro check. Compare the state before
+   installation with the state after removal.
+
+**Learning checkpoint** — If another package adds a manual after M4 is
+installed, how can we remove M4's entry while preserving the new manual?
+What should happen if someone edits a file that M4 owns?
+
 ## Questions for the next phase
 
 - **Build process** — Which rules come from the LFS book, and which
   would still apply if Wisteria added a package of its own?
-- **Package management** — How could we tell which files belong to a
-  package after installation? What would we need to know before removing it?
 - **Booting** — What would a successful independent boot demonstrate
   beyond the chroot's C program check?
 

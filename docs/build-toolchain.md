@@ -271,7 +271,7 @@ checkpoint creation or restoration still require runtime validation.
   without recompiling any recipes. Native execution and compiler probes
   inside the target are the next boundary, when Chapter 7 enters chroot.
 
-The [study guide](study-guide.md) provides a reading path through the
+The [Milestone 1 study guide](study-guide-milestone-1.md) provides a reading path through the
 package instructions and the orchestration and recovery scripts.
 
 [toolchain]: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/partintro/toolchaintechnotes.html

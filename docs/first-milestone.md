@@ -1,6 +1,6 @@
 # First milestone — a repeatable LFS build
 
-Use the [study guide](study-guide.md) for a self-paced walkthrough of the
+Use the [Milestone 1 study guide](study-guide-milestone-1.md) for a self-paced walkthrough of the
 build sequence, underlying concepts, and corresponding Wisteria code.
 
 ## Decisions

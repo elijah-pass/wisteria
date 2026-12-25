@@ -34,6 +34,9 @@ The project is currently in its architectural design phase.
   validation results and clearly mark future stages as planned. Keep the
   guide current as part of the implementation so the user can study it
   independently at any time.
+- Keep the [Milestone 1 study guide](docs/study-guide-milestone-1.md)
+  frozen at the `milestone-1` tag. Add new material to the current guide
+  at `docs/study-guide.md`.
 
 ## Engineering Principles
 

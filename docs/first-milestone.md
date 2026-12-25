@@ -315,8 +315,12 @@ toolchain. The side-by-side report compares the build records, package
 tests, installed files and probe results. A failed stage should identify
 the affected build, package and test or command in its logs.
 
-Both acceptance builds are pending. `build-001` is the development
-reference. The two clean runs use `build-004` and `build-005`.
+The [acceptance results](acceptance.md#observed-results) confirm
+repeatability on the registered WSL2 host. Both clean runs at
+`bf279e6` matched all 113 ordered recipe records, native test
+dispositions and release files. Each chroot compiled and ran the
+probe successfully. The filesystem comparison recorded differences
+in generated files and binaries.
 
 ## Build runner
 

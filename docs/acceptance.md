@@ -1,7 +1,7 @@
 # First milestone acceptance
 
-The driver is implemented. The first runs of `build-004` and
-`build-005` are pending. Each starts with an empty target and follows
+The [first milestone passed](#observed-results) on `build-004` and
+`build-005`. Each started with an empty target and followed
 the pinned [LFS 13.1-systemd book](https://www.linuxfromscratch.org/lfs/view/13.1-systemd/)
 through §11.1 with the [boot work deferred](configure-system.md#decisions-deferred-until-boot).
 
@@ -60,3 +60,39 @@ The default is four jobs.
 ```powershell
 .\bootstrap\verify-milestone.ps1 -ReportOnly
 ```
+
+## Observed results
+
+The pair passed at commit `bf279e64a4c7f4f41a2daf645e474c3ffd1ea6f2`
+with four jobs per build. Both used the same registered host and
+verified the same 94 cached sources. Each produced six ready receipts
+and a verified Chapter 7 backup. All 113 ordered recipe records and
+all three release files matched.
+
+Both builds verified 80 native packages. The recorded test decisions
+and exit codes matched across the pair. Of the 74 packages with status
+files, 11 recorded that the upstream suite was skipped. The other six
+packages have native verification logs and no test status file.
+The GCC suites each recorded 511,240 passes. The 72 documented failures
+and two unexpected successes matched by test name and diagnostic.
+Glibc and Python also recorded the same accepted chroot exceptions.
+
+The probe logs `acceptance.XiO3Drdm.log` and `acceptance.vT8rHhCu.log`
+show Bash 5.3.0 and GCC 16.2.0. Both executables used
+`/lib64/ld-linux-x86-64.so.2` and `libc.so.6`, printed
+`wisteria-c-ok` and exited with status zero. Neither build had a
+remaining checkpoint, staging directory or mount.
+
+### Filesystem comparison
+
+Each target contained 58,722 entries. All common paths matched in type,
+permissions, ownership and symbolic link destinations. Each target had
+one unique sparse file under `/var/tmp` with a generated `.#sfdisk`
+name. The two files had different contents.
+
+Among the common paths, 6,664 files differed in content. Comparing the
+Python bytecode headers showed that 6,540 of those files differed only
+in the four timestamp bytes. The remaining 124 included the machine ID,
+account dates, the linker cache, binaries, archives and generated
+documentation. The first milestone establishes repeatability of the
+build sequence and userspace checks. The resulting trees differ in bytes.

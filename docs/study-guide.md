@@ -1547,9 +1547,10 @@ a completed LFS system.
 
 ## First milestone acceptance
 
-The driver is implemented. The two clean builds and their comparison
-are pending. Read the [acceptance guide](acceptance.md) for the
-PowerShell commands and report location.
+The first milestone passed on `build-004` and `build-005`. Read the
+[observed results](acceptance.md#observed-results) alongside the report.
+The [acceptance guide](acceptance.md) gives the PowerShell commands
+and report location.
 
 1. Revisit [LFS build stages][stages] and [entering chroot][chroot].
    Follow [verify-milestone.ps1](../bootstrap/verify-milestone.ps1)
@@ -1563,8 +1564,9 @@ PowerShell commands and report location.
    library dependencies and runtime output. The overlay holds temporary
    files in memory.
 3. Read [acceptance-evidence.py](../bootstrap/acceptance-evidence.py)
-   alongside the report after the runs. Compare the ordered recipe
-   records and test outcomes before investigating file differences.
+   alongside the report. Compare the ordered recipe records and test
+   outcomes, then trace the 6,540 Python bytecode differences to
+   timestamps in the file headers.
 
 **Learning checkpoint:** What does running the linked executable prove
 that compiling it alone would leave open? Why can two working builds

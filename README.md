@@ -130,7 +130,8 @@ a healthy rerun. To repeat the checks, run this from the repository root.
 .\bootstrap\set-release.ps1 -BuildName build-001 -Codename wisteria
 ```
 
-The [milestone acceptance driver](docs/acceptance.md) is implemented.
-Both clean builds, `build-004` and `build-005`, are pending. From a
-clean, committed checkout, start the pair in PowerShell with
-`.\bootstrap\verify-milestone.ps1 -Jobs 4`.
+The [first milestone acceptance checks](docs/acceptance.md#observed-results)
+passed on two clean builds, `build-004` and `build-005`, at commit
+`bf279e6`. Both targets ran the same dynamically linked C program.
+The [acceptance guide](docs/acceptance.md) covers the report and the
+filesystem differences between the builds.
